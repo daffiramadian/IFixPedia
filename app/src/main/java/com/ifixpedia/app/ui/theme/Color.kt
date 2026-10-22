@@ -2,10 +2,19 @@ package com.ifixpedia.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val Purple80 = Color(0xFFD0BCFF)
-val PurpleGrey80 = Color(0xFFCCC2DC)
-val Pink80 = Color(0xFFEFB8C8)
+// Primary / Accent
+val PrimaryOrange = Color(0xFFF97316)
+val PrimaryOrangeDark = Color(0xFFC2410C)
+val PrimaryOrangeLight = Color(0xFFFFF7ED)
 
-val Purple40 = Color(0xFF6650a4)
-val PurpleGrey40 = Color(0xFF625b71)
-val Pink40 = Color(0xFF7D5260)
+// Neutral / Text
+val TextDark = Color(0xFF0F172A)      // Slate 900
+val TextMuted = Color(0xFF64748B)     // Slate 500
+val BorderColor = Color(0xFFE2E8F0)   // Slate 200
+val BackgroundLight = Color(0xFFF8FAFC) // Slate 50
+val SurfaceWhite = Color(0xFFFFFFFF)
+
+// States & Status
+val ErrorRed = Color(0xFFDC2626)
+val SuccessGreen = Color(0xFF16A34A)
+val InfoBlue = Color(0xFF2563EB)
