@@ -21,6 +21,9 @@ private val LightColorScheme = lightColorScheme(
     primaryContainer = PrimaryOrangeLight,
     onPrimaryContainer = PrimaryOrangeDark,
 
+    tertiaryContainer = OrangeContainer,
+    onTertiaryContainer = OnOrangeContainer,
+
     secondary = TextMuted,
     onSecondary = SurfaceWhite,
 
@@ -29,12 +32,14 @@ private val LightColorScheme = lightColorScheme(
 
     surface = SurfaceWhite,
     onSurface = TextDark,
-    surfaceVariant = BackgroundLight,
-    onSurfaceVariant = TextMuted,
+    surfaceVariant = SuperlightOrange,
+    onSurfaceVariant = Brown,
 
     outline = BorderColor,
     error = ErrorRed,
-    onError = SurfaceWhite
+    onError = SurfaceWhite,
+    errorContainer = ErrorContainer,
+    onErrorContainer = OnErrorContainer
 )
 
 private val DarkColorScheme = darkColorScheme(
@@ -43,7 +48,9 @@ private val DarkColorScheme = darkColorScheme(
     background = TextDark,
     onBackground = BackgroundLight,
     surface = TextDark,
-    onSurface = BackgroundLight
+    onSurface = BackgroundLight,
+    surfaceVariant = DarkSurfaceVariant,
+    onSurfaceVariant = TextLight
 )
 
 @Composable
