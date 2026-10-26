@@ -1,9 +1,5 @@
 package com.ifixpedia.app.domain.model
 
-import com.google.firebase.firestore.DocumentId
-import com.google.firebase.firestore.GeoPoint
-import com.google.firebase.firestore.ServerTimestamp
-import java.util.Date
 
 // Collection: technicians/{uid}  (data publik, tampil di Map View)
 data class Technician(

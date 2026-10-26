@@ -1,8 +1,7 @@
 package com.ifixpedia.app
 
 import android.app.Application
-import com.ifixpedia.app.di.AppContainer
+import dagger.hilt.android.HiltAndroidApp
 
-class iFixpediaApp : Application() {
-    val container: AppContainer by lazy { AppContainer() }
-}
+@HiltAndroidApp
+class iFixpediaApp : Application()
