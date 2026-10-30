@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 val PrimaryOrange = Color(0xFFF97316)
 val PrimaryOrangeDark = Color(0xFFC2410C)
 val PrimaryOrangeLight = Color(0xFFFFF7ED)
+val BrandNavy = Color(0xFF172554)
 
 // Neutral / Text
 val TextDark = Color(0xFF0F172A)      // Slate 900
