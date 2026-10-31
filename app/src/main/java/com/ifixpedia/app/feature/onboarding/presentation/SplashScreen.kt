@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,9 +37,13 @@ import com.ifixpedia.app.ui.theme.InterFontFamily
 import com.ifixpedia.app.ui.theme.PrimaryOrange
 import com.ifixpedia.app.ui.theme.PrimaryOrangeLight
 import com.ifixpedia.app.ui.theme.TextMuted
+import kotlinx.coroutines.delay
 
 @Composable
-fun SplashScreen(modifier: Modifier = Modifier) {
+fun SplashScreen(
+    modifier: Modifier = Modifier,
+    onFinished: () -> Unit = {}
+) {
     val view = LocalView.current
 
     SideEffect {
@@ -49,6 +54,11 @@ fun SplashScreen(modifier: Modifier = Modifier) {
             isAppearanceLightStatusBars = true
             isAppearanceLightNavigationBars = true
         }
+    }
+
+    LaunchedEffect(Unit) {
+        delay(2000L) // 2 second delay per Figma spec
+        onFinished()
     }
 
     BoxWithConstraints(
