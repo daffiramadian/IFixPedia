@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.ifixpedia.app.R
+import com.ifixpedia.app.ui.theme.AppThemeState
 import com.ifixpedia.app.ui.theme.BackgroundLight
 import com.ifixpedia.app.ui.theme.BrandNavy
 import com.ifixpedia.app.ui.theme.InterFontFamily
@@ -74,8 +76,8 @@ fun OnboardingScreen(
         window.statusBarColor = BackgroundLight.toArgb()
         window.navigationBarColor = BackgroundLight.toArgb()
         WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = true
-            isAppearanceLightNavigationBars = true
+            isAppearanceLightStatusBars = !AppThemeState.isDarkMode
+            isAppearanceLightNavigationBars = !AppThemeState.isDarkMode
         }
     }
 
@@ -117,7 +119,7 @@ fun OnboardingScreen(
                 if (pagerState.currentPage == pages.lastIndex) onFinished()
                 else scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
             }, colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange), shape = MaterialTheme.shapes.medium, modifier = Modifier.height(48.dp)) {
-                Text(if (pagerState.currentPage == pages.lastIndex) "Mulai" else "Lanjut", color = SurfaceWhite, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 28.dp))
+                Text(if (pagerState.currentPage == pages.lastIndex) "Mulai" else "Lanjut", color = Color.White, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 28.dp))
             }
         }
     }

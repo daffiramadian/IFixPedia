@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.ifixpedia.app.R
+import com.ifixpedia.app.ui.theme.AppThemeState
 import com.ifixpedia.app.ui.theme.BrandNavy
 import com.ifixpedia.app.ui.theme.InterFontFamily
 import com.ifixpedia.app.ui.theme.PrimaryOrange
@@ -51,8 +52,8 @@ fun SplashScreen(
         window.statusBarColor = PrimaryOrangeLight.toArgb()
         window.navigationBarColor = PrimaryOrangeLight.toArgb()
         WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = true
-            isAppearanceLightNavigationBars = true
+            isAppearanceLightStatusBars = !AppThemeState.isDarkMode
+            isAppearanceLightNavigationBars = !AppThemeState.isDarkMode
         }
     }
 

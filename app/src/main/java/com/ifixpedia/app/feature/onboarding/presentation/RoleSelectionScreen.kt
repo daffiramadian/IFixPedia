@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.ifixpedia.app.R
+import com.ifixpedia.app.ui.theme.AppThemeState
 import com.ifixpedia.app.ui.theme.BackgroundLight
 import com.ifixpedia.app.ui.theme.BorderColor
 import com.ifixpedia.app.ui.theme.BrandNavy
@@ -67,8 +69,8 @@ fun RoleSelectionScreen(
         window.statusBarColor = BackgroundLight.toArgb()
         window.navigationBarColor = BackgroundLight.toArgb()
         WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = true
-            isAppearanceLightNavigationBars = true
+            isAppearanceLightStatusBars = !AppThemeState.isDarkMode
+            isAppearanceLightNavigationBars = !AppThemeState.isDarkMode
         }
     }
 
@@ -152,7 +154,7 @@ private fun RoleCard(
         Spacer(Modifier.height(20.dp))
         if (selected) {
             Button(onClick = onContinue, colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange), shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                Text(buttonText, color = SurfaceWhite, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold)
+                Text(buttonText, color = Color.White, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold)
             }
         } else {
             OutlinedButton(onClick = onContinue, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().height(48.dp)) {

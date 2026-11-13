@@ -1,19 +1,35 @@
 package com.ifixpedia.app.ui.theme
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+
+object AppThemeState {
+    var isDarkMode by mutableStateOf(false)
+}
 
 // Primary / Accent
 val PrimaryOrange = Color(0xFFF97316)
-val PrimaryOrangeDark = Color(0xFFC2410C)
-val PrimaryOrangeLight = Color(0xFFFFF7ED)
-val BrandNavy = Color(0xFF172554)
+val PrimaryOrangeDark: Color
+    get() = if (AppThemeState.isDarkMode) Color(0xFFFB923C) else Color(0xFFC2410C)
+val PrimaryOrangeLight: Color
+    get() = if (AppThemeState.isDarkMode) Color(0xFF331D0E) else Color(0xFFFFF7ED)
+val BrandNavy: Color
+    get() = if (AppThemeState.isDarkMode) Color(0xFFF8FAFC) else Color(0xFF172554)
 
 // Neutral / Text
-val TextDark = Color(0xFF0F172A)      // Slate 900
-val TextMuted = Color(0xFF64748B)     // Slate 500
-val BorderColor = Color(0xFFE2E8F0)   // Slate 200
-val BackgroundLight = Color(0xFFF8FAFC) // Slate 50
-val SurfaceWhite = Color(0xFFFFFFFF)
+val TextDark: Color
+    get() = if (AppThemeState.isDarkMode) Color(0xFFF1F5F9) else Color(0xFF0F172A)
+val TextMuted: Color
+    get() = if (AppThemeState.isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+val BorderColor: Color
+    get() = if (AppThemeState.isDarkMode) Color(0xFF334155) else Color(0xFFE2E8F0)
+val BackgroundLight: Color
+    get() = if (AppThemeState.isDarkMode) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+val SurfaceWhite: Color
+    get() = if (AppThemeState.isDarkMode) Color(0xFF1E293B) else Color(0xFFFFFFFF)
+val OnPrimaryWhite = Color(0xFFFFFFFF)
 
 // States & Status
 val ErrorRed = Color(0xFFDC2626)

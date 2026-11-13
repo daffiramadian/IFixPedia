@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.ifixpedia.app.R
+import com.ifixpedia.app.ui.theme.AppThemeState
 import com.ifixpedia.app.ui.theme.BackgroundLight
 import com.ifixpedia.app.ui.theme.BrandNavy
 import com.ifixpedia.app.ui.theme.InterFontFamily
@@ -53,8 +55,8 @@ fun WelcomeScreen(
         window.statusBarColor = BackgroundLight.toArgb()
         window.navigationBarColor = BackgroundLight.toArgb()
         WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = true
-            isAppearanceLightNavigationBars = true
+            isAppearanceLightStatusBars = !AppThemeState.isDarkMode
+            isAppearanceLightNavigationBars = !AppThemeState.isDarkMode
         }
     }
 
@@ -82,7 +84,7 @@ fun WelcomeScreen(
         }
 
         Button(onClick = onContinue, colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange), shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-            Text("Mulai Sekarang", color = SurfaceWhite, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold)
+            Text("Mulai Sekarang", color = Color.White, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(10.dp))
         OutlinedButton(onClick = onExistingAccount, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().height(48.dp)) {
