@@ -1,6 +1,7 @@
 package com.ifixpedia.app.feature.onboarding.presentation
 
 import android.app.Activity
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.core.view.WindowCompat
 import com.ifixpedia.app.R
 import com.ifixpedia.app.ui.theme.AppThemeState
 import com.ifixpedia.app.ui.theme.BackgroundLight
+import com.ifixpedia.app.ui.theme.BorderColor
 import com.ifixpedia.app.ui.theme.BrandNavy
 import com.ifixpedia.app.ui.theme.InterFontFamily
 import com.ifixpedia.app.ui.theme.PrimaryOrange
@@ -87,7 +89,7 @@ fun WelcomeScreen(
             Text("Mulai Sekarang", color = Color.White, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(10.dp))
-        OutlinedButton(onClick = onExistingAccount, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+        OutlinedButton(onClick = onExistingAccount, shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, BorderColor), modifier = Modifier.fillMaxWidth().height(48.dp)) {
             Text("Saya Sudah Punya Akun", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(12.dp))

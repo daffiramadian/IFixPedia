@@ -22,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
@@ -32,13 +33,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.ifixpedia.app.R
-import com.ifixpedia.app.ui.theme.AppThemeState
-import com.ifixpedia.app.ui.theme.BrandNavy
 import com.ifixpedia.app.ui.theme.InterFontFamily
 import com.ifixpedia.app.ui.theme.PrimaryOrange
-import com.ifixpedia.app.ui.theme.PrimaryOrangeLight
-import com.ifixpedia.app.ui.theme.TextMuted
 import kotlinx.coroutines.delay
+
+private val SplashBackground = Color(0xFFFFF7ED)
+private val SplashNavy = Color(0xFF172554)
+private val SplashMuted = Color(0xFF64748B)
 
 @Composable
 fun SplashScreen(
@@ -49,11 +50,11 @@ fun SplashScreen(
 
     SideEffect {
         val window = (view.context as Activity).window
-        window.statusBarColor = PrimaryOrangeLight.toArgb()
-        window.navigationBarColor = PrimaryOrangeLight.toArgb()
+        window.statusBarColor = SplashBackground.toArgb()
+        window.navigationBarColor = SplashBackground.toArgb()
         WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = !AppThemeState.isDarkMode
-            isAppearanceLightNavigationBars = !AppThemeState.isDarkMode
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
         }
     }
 
@@ -65,7 +66,7 @@ fun SplashScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(PrimaryOrangeLight)
+            .background(SplashBackground)
     ) {
         val compact = maxHeight < 760.dp
         val illustrationSize = if (compact) 221.dp to 180.dp else 270.dp to 220.dp
@@ -92,7 +93,7 @@ fun SplashScreen(
                 Spacer(Modifier.height(if (compact) 18.dp else 26.dp))
                 Text(
                     text = "IFixPedia",
-                    color = BrandNavy,
+                    color = SplashNavy,
                     style = MaterialTheme.typography.displaySmall.copy(
                         fontFamily = InterFontFamily,
                         fontWeight = FontWeight.Bold,
@@ -103,7 +104,7 @@ fun SplashScreen(
                 Spacer(Modifier.height(16.dp))
                 Text(
                     text = "Temukan Teknisi, Perbaiki dengan\nLebih Mudah.",
-                    color = BrandNavy,
+                    color = SplashNavy,
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyLarge.copy(
                         fontFamily = InterFontFamily,
@@ -129,7 +130,7 @@ fun SplashScreen(
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = "Penghubung Anda dengan teknisi independen",
-                    color = TextMuted,
+                    color = SplashMuted,
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = InterFontFamily,

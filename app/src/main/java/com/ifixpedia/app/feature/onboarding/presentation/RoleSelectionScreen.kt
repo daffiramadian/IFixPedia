@@ -1,6 +1,7 @@
 package com.ifixpedia.app.feature.onboarding.presentation
 
 import android.app.Activity
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -157,7 +158,7 @@ private fun RoleCard(
                 Text(buttonText, color = Color.White, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold)
             }
         } else {
-            OutlinedButton(onClick = onContinue, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            OutlinedButton(onClick = onContinue, shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, BorderColor), modifier = Modifier.fillMaxWidth().height(48.dp)) {
                 Text(buttonText, color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold)
             }
         }

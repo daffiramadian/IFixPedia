@@ -37,6 +37,8 @@ android {
             localProperties.getProperty("SUPABASE_ANON_KEY") ?: ""
         val geminiApiKey =
             localProperties.getProperty("GEMINI_API_KEY") ?: ""
+        val groqApiKey =
+            localProperties.getProperty("GROQ_API_KEY") ?: ""
         val googleWebClientId =
             localProperties.getProperty("GOOGLE_WEB_CLIENT_ID")
                 ?: "183844731932-37jde91316n3j6bc83bb32750cjb45vv.apps.googleusercontent.com"
@@ -46,6 +48,8 @@ android {
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${supabaseKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
 
         buildConfigField("String", "GEMINI_API_KEY", "\"${geminiApiKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
+
+        buildConfigField("String", "GROQ_API_KEY", "\"${groqApiKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
 
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${googleWebClientId.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
     }
