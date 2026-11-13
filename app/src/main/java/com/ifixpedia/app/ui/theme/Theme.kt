@@ -23,17 +23,21 @@ fun IFixPediaTheme(
             onPrimary = OnPrimaryWhite,
             primaryContainer = Color(0xFF331D0E),
             onPrimaryContainer = Color(0xFFFB923C),
+            tertiaryContainer = OrangeContainer,
+            onTertiaryContainer = OnOrangeContainer,
             secondary = Color(0xFF94A3B8),
             onSecondary = OnPrimaryWhite,
             background = Color(0xFF0F172A),
             onBackground = Color(0xFFF1F5F9),
             surface = Color(0xFF1E293B),
             onSurface = Color(0xFFF1F5F9),
-            surfaceVariant = Color(0xFF1E293B),
-            onSurfaceVariant = Color(0xFF94A3B8),
+            surfaceVariant = DarkSurfaceVariant,
+            onSurfaceVariant = TextLight,
             outline = Color(0xFF334155),
             error = ErrorRed,
-            onError = OnPrimaryWhite
+            onError = OnPrimaryWhite,
+            errorContainer = ErrorContainer,
+            onErrorContainer = OnErrorContainer
         )
     } else {
         lightColorScheme(
@@ -41,17 +45,21 @@ fun IFixPediaTheme(
             onPrimary = OnPrimaryWhite,
             primaryContainer = Color(0xFFFFF7ED),
             onPrimaryContainer = Color(0xFFC2410C),
+            tertiaryContainer = OrangeContainer,
+            onTertiaryContainer = OnOrangeContainer,
             secondary = Color(0xFF64748B),
             onSecondary = OnPrimaryWhite,
             background = Color(0xFFF8FAFC),
             onBackground = Color(0xFF0F172A),
             surface = Color(0xFFFFFFFF),
             onSurface = Color(0xFF0F172A),
-            surfaceVariant = Color(0xFFF8FAFC),
-            onSurfaceVariant = Color(0xFF64748B),
+            surfaceVariant = SuperlightOrange,
+            onSurfaceVariant = Brown,
             outline = Color(0xFFE2E8F0),
             error = ErrorRed,
-            onError = OnPrimaryWhite
+            onError = OnPrimaryWhite,
+            errorContainer = ErrorContainer,
+            onErrorContainer = OnErrorContainer
         )
     }
 

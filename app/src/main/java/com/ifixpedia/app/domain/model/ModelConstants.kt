@@ -28,7 +28,7 @@ object ServiceStatus {
 
 object MessageType {
     const val TEXT = "text"
-    const val PRICE_OFFER = "price_offer"
+    const val PRICE_PROPOSAL = "price_offer"
 }
 
 object OfferStatus {

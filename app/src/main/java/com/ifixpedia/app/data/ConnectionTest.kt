@@ -15,9 +15,8 @@ suspend fun testSupabaseConnection(
 ): String {
     val result = supabase
         .from("connection_test")
-        .select ()
-        .decodeList<ConnectionTest>()
+        .select()
+        .decodeSingleOrNull<ConnectionTest>()
 
-    return result.firstOrNull()?.message
-        ?: "Terhubung, tetapi data tes kosong"
+    return result?.message ?: "Terhubung, tetapi data tes kosong"
 }

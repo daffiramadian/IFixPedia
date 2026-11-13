@@ -1,0 +1,183 @@
+package com.ifixpedia.app.feature.chat.presentation.screens
+
+import com.ifixpedia.app.feature.chat.domain.models.Message
+import com.ifixpedia.app.feature.chat.domain.models.UserRole
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ifixpedia.app.domain.model.MessageType
+import com.ifixpedia.app.feature.chat.domain.models.ChatRoomInfo
+import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatBubble
+import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatInputBox
+import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatTopBar
+import com.ifixpedia.app.feature.chat.presentation.utils.components.DeviceOrderSummaryCard
+import com.ifixpedia.app.feature.chat.presentation.utils.components.PriceOfferCard
+import com.ifixpedia.app.feature.chat.presentation.utils.components.UserProfileHeader
+
+@Composable
+fun RoomChatScreen(
+    roomInfo: ChatRoomInfo?,
+    messages: List<Message>,
+    messageInput: String,
+    currentUserId: String,
+    errorMessage: String?,
+    onMessageInputChange: (String) -> Unit,
+    onSendMessage: () -> Unit,
+    onBackClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var textInput by remember { mutableStateOf("") }
+
+    Scaffold(
+        topBar = {
+            Column {
+                ChatTopBar(
+                    role = if (roomInfo?.currentUserRole == UserRole.CLIENT) UserRole.TECHNICIAN else UserRole.CLIENT,
+                    title = roomInfo?.partnerName ?: "Memuat...",
+                    onBackClick = onBackClick
+                )
+                UserProfileHeader(
+                    name = roomInfo?.partnerName ?: "Memuat...",
+                    statusText = roomInfo?.partnerStatus ?: "Menghubungkan..."
+                )
+            }
+        },
+        bottomBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp, 8.dp, 16.dp, 16.dp)
+            ) {
+                ChatInputBox(
+                    value = messageInput,
+                    onValueChange = onMessageInputChange,
+                    onSendClick = onSendMessage
+                )
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+        modifier = modifier
+    ) { paddingValues ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(horizontal = 16.dp)
+        ) {
+            errorMessage?.let { err ->
+                item {
+                    Text(
+                        text = err,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                }
+            }
+            roomInfo?.let { info ->
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = info.chatDateHeader,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
+                }
+
+                item {
+                    DeviceOrderSummaryCard(
+                        orderCode = info.orderCode,
+                        categoryTag = info.categoryTag,
+                        deviceName = info.deviceName,
+                        problemDescription = info.problemDescription,
+                        estimatedPriceRange = info.estimatedPriceRange,
+                        dateText = info.orderDateText
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
+            items(messages) { message ->
+                when (message.type) {
+                    MessageType.PRICE_PROPOSAL -> {
+                        PriceOfferCard(
+                            price = message.offerPrice?.toDouble() ?: 0.0,
+                            description = message.body,
+                            lowerEstimate = roomInfo?.lowerEstimate ?: 0.0, // TODO: Integrate with LLM
+                            upperEstimate = roomInfo?.upperEstimate ?: 0.0
+                        )
+                    }
+                    else -> {
+                        ChatBubble(
+                            message = message.body,
+                            timestamp = message.formattedTime,
+                            isFromMe = message.senderId == currentUserId
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+        }
+    }
+}
+
+// TODO: ADD PRICE PROPOSAL
+
+//@Preview(showBackground = true, showSystemUi = true)
+//@Composable
+//private fun RoomChatScreenPreview() {
+//    IFixPediaTheme {
+//        RoomChatScreen(
+//            messages = listOf(
+//                Message(
+//                    id = "1",
+//                    senderId = "user_2",
+//                    body = "Halo teknisi, laptop saya mati total setelah kena air.",
+//                    createdAt = Date()
+//                ),
+//                Message(
+//                    id = "2",
+//                    senderId = "user_1",
+//                    body = "Halo kak, berikut estimasi biaya perbaikannya.",
+//                    createdAt = Date()
+//                ),
+//                Message(
+//                    id = "3",
+//                    senderId = "user_1",
+//                    type = MessageType.PRICE_PROPOSAL,
+//                    body = "Pembersihan korosi motherboard dan penggantian IC Power.",
+//                    offerPrice = 750000L,
+//                    createdAt = Date()
+//                )
+//            ),
+//            messageInput = "Halo, mau tanya...",
+//            currentUserId = "user_1",
+//            onMessageInputChange = {},
+//            onSendMessage = {},
+//            onBackClick = {}
+//        )
+//    }
+//}

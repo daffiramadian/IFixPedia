@@ -4,9 +4,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -16,11 +16,11 @@ import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.ifixpedia.app.domain.model.Role
-import com.ifixpedia.app.domain.model.User
 import com.ifixpedia.app.feature.auth.presentation.AuthViewModel
 import com.ifixpedia.app.feature.auth.presentation.ForgotPasswordScreen
 import com.ifixpedia.app.feature.auth.presentation.LoginScreen
 import com.ifixpedia.app.feature.auth.presentation.RegisterScreen
+import com.ifixpedia.app.feature.chat.presentation.screens.RoomChatRoute
 import com.ifixpedia.app.feature.client.estimate.presentation.ClientHomeScreen
 import com.ifixpedia.app.feature.client.estimate.presentation.DeviceProblemScreen
 import com.ifixpedia.app.feature.client.estimate.presentation.EstimateResultScreen
@@ -50,18 +50,28 @@ object AppRoutes {
     const val ESTIMATE_STEP_1 = "client/estimate/step1"
     const val ESTIMATE_STEP_2 = "client/estimate/step2"
     const val ESTIMATE_RESULT = "client/estimate/result"
+
+    // Chat
+    const val ROOM_CHAT = "room_chat"
+}
+
+object Screen {
+    const val ROOM_CHAT = AppRoutes.ROOM_CHAT
+    const val STORAGE_TEST = "storage_test"
 }
 
 private const val SLIDE_MS = 300
 
 @Composable
 fun AppNavGraph(
+    modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
     startDestination: String = AppRoutes.SPLASH
 ) {
     NavHost(
         navController = navController,
         startDestination = startDestination,
+        modifier = modifier,
         enterTransition = { fadeIn(tween(SLIDE_MS)) },
         exitTransition = { fadeOut(tween(SLIDE_MS)) },
         popEnterTransition = { fadeIn(tween(SLIDE_MS)) },
@@ -299,6 +309,16 @@ fun AppNavGraph(
                     }
                 )
             }
+        }
+
+        composable(
+            route = AppRoutes.ROOM_CHAT,
+            enterTransition = { slideInHorizontally(tween(SLIDE_MS)) { it } },
+            popEnterTransition = { slideInHorizontally(tween(SLIDE_MS)) { -it } }
+        ) {
+            RoomChatRoute(
+                onBackClick = { navController.popBackStack() }
+            )
         }
     }
 }
