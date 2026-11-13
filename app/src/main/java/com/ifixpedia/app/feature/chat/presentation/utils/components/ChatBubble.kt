@@ -15,17 +15,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ifixpedia.app.ui.theme.IFixPediaTheme
-import com.ifixpedia.app.ui.theme.SuperlightOrange
-import com.ifixpedia.app.ui.theme.White
-import org.intellij.lang.annotations.JdkConstants
 
 @Composable
-fun ChatBubble (
+fun ChatBubble(
     message: String,
+    timestamp: String,
     isFromMe: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -39,47 +37,73 @@ fun ChatBubble (
     } else {
         RoundedCornerShape(
             topStart = 16.dp,
-            topEnd = 16.dp,
-            bottomStart = 2.dp,
+            topEnd = 2.dp,
+            bottomStart = 16.dp,
             bottomEnd = 16.dp
         )
     }
 
-    val bubbleColor = if (isFromMe) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
-    val textColor = if (isFromMe) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+    val bubbleColor = if (isFromMe) {
+        MaterialTheme.colorScheme.surfaceVariant
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+
+    val textColor = if (isFromMe) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+
+    val timeColor = if (isFromMe) {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+    } else {
+        MaterialTheme.colorScheme.secondary
+    }
 
     Box(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = if (isFromMe) Alignment.CenterEnd else Alignment.CenterStart
     ) {
-        // Inner Box untuk visual bubble & padding teks
         Box(
             modifier = Modifier
-                .shadow(2.dp, shape = bubbleShape)
+                .shadow(1.dp, shape = bubbleShape)
                 .widthIn(max = 280.dp)
                 .background(color = bubbleColor, shape = bubbleShape)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
-            Text(
-                text = message,
-                color = textColor
-            )
+            Column {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = textColor
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = timestamp,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = timeColor,
+                    modifier = Modifier.align(Alignment.End)
+                )
+            }
         }
     }
 }
 
-@Preview
+@Preview(showBackground = true)
 @Composable
-fun PreviewChatBubble() {
+private fun ChatBubblePreview() {
     IFixPediaTheme {
-        Column {
+        Column(modifier = Modifier.padding(16.dp)) {
             ChatBubble(
-                message = "Dia",
+                message = "Halo, apakah laptop terkena air bisa diperbaiki?",
+                timestamp = "09.41",
                 isFromMe = false
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             ChatBubble(
-                message = "Saya",
+                message = "Bisa kak, silakan diisi rincian kendalanya terlebih dahulu.",
+                timestamp = "09.42",
                 isFromMe = true
             )
         }

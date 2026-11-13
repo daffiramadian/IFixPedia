@@ -1,5 +1,8 @@
 package com.ifixpedia.app.feature.chat.presentation.screens
 
+import com.ifixpedia.app.feature.chat.domain.models.Message
+import com.ifixpedia.app.feature.chat.domain.models.UserRole
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -7,76 +10,174 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ifixpedia.app.domain.model.MessageType
+import com.ifixpedia.app.feature.chat.domain.models.ChatRoomInfo
 import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatBubble
 import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatInputBox
-import com.ifixpedia.app.ui.theme.IFixPediaTheme
+import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatTopBar
+import com.ifixpedia.app.feature.chat.presentation.utils.components.DeviceOrderSummaryCard
+import com.ifixpedia.app.feature.chat.presentation.utils.components.PriceOfferCard
+import com.ifixpedia.app.feature.chat.presentation.utils.components.UserProfileHeader
 
-
-// Not yet implement realtime chat, just try some components
 @Composable
 fun RoomChatScreen(
-    modifier: Modifier = Modifier.Companion
+    roomInfo: ChatRoomInfo?,
+    messages: List<Message>,
+    messageInput: String,
+    currentUserId: String,
+    errorMessage: String?,
+    onMessageInputChange: (String) -> Unit,
+    onSendMessage: () -> Unit,
+    onBackClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    // State lokal untuk menyimpan ketikan user
     var textInput by remember { mutableStateOf("") }
 
-    Column(
-        modifier = modifier.fillMaxSize()
-    ) {
-        // TODO: Add Top Bar
-        // TODO: Add Scroll Pane
-        // TODO: Add Time
-
-        // Area pesan chat (LazyColumn membuat daftar pesan bisa di-scroll)
+    Scaffold(
+        topBar = {
+            Column {
+                ChatTopBar(
+                    role = if (roomInfo?.currentUserRole == UserRole.CLIENT) UserRole.TECHNICIAN else UserRole.CLIENT,
+                    title = roomInfo?.partnerName ?: "Memuat...",
+                    onBackClick = onBackClick
+                )
+                UserProfileHeader(
+                    name = roomInfo?.partnerName ?: "Memuat...",
+                    statusText = roomInfo?.partnerStatus ?: "Menghubungkan..."
+                )
+            }
+        },
+        bottomBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp, 8.dp, 16.dp, 16.dp)
+            ) {
+                ChatInputBox(
+                    value = messageInput,
+                    onValueChange = onMessageInputChange,
+                    onSendClick = onSendMessage
+                )
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+        modifier = modifier
+    ) { paddingValues ->
         LazyColumn(
             modifier = Modifier
-                .weight(1f) // Mengambil sisa ruang layar dan mendorong ChatInputBox ke bawah
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(horizontal = 16.dp)
         ) {
-            item {
-                ChatBubble(
-                    message = "Lorem Ipsum is simply dummy text of the printing and typesetting industry. Lorem Ipsum has been the industry's standard dummy text ever since 1966, when designers at Letraset and James Mosley, the librarian at St Bride Printing Library in London, took a 1914 Cicero translation and scrambled it to make dummy text for Letraset's Body Type sheets. It has survived not only many decades, but also the leap into electronic typesetting, remaining essentially unchanged. It was popularised thanks to these sheets and more recently with desktop publishing software like Aldus PageMaker and Microsoft Word including versions of Lorem Ipsum.",
-                    isFromMe = false
-                )
-                Spacer(modifier = Modifier.height(8.dp))
+            errorMessage?.let { err ->
+                item {
+                    Text(
+                        text = err,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                }
             }
+            roomInfo?.let { info ->
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = info.chatDateHeader,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
+                }
 
-            item {
-                ChatBubble(
-                    message = "Lorem Ipsum is simply dummy text of the printing and typesetting industry. Lorem Ipsum has been the industry's standard dummy text ever since 1966, when designers at Letraset and James Mosley, the librarian at St Bride Printing Library in London, took a 1914 Cicero translation and scrambled it to make dummy text for Letraset's Body Type sheets. It has survived not only many decades, but also the leap into electronic typesetting, remaining essentially unchanged. It was popularised thanks to these sheets and more recently with desktop publishing software like Aldus PageMaker and Microsoft Word including versions of Lorem Ipsum.",
-                    isFromMe = true
-                )
+                item {
+                    DeviceOrderSummaryCard(
+                        orderCode = info.orderCode,
+                        categoryTag = info.categoryTag,
+                        deviceName = info.deviceName,
+                        problemDescription = info.problemDescription,
+                        estimatedPriceRange = info.estimatedPriceRange,
+                        dateText = info.orderDateText
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
+            items(messages) { message ->
+                when (message.type) {
+                    MessageType.PRICE_PROPOSAL -> {
+                        PriceOfferCard(
+                            price = message.offerPrice?.toDouble() ?: 0.0,
+                            description = message.body,
+                            lowerEstimate = roomInfo?.lowerEstimate ?: 0.0, // TODO: Integrate with LLM
+                            upperEstimate = roomInfo?.upperEstimate ?: 0.0
+                        )
+                    }
+                    else -> {
+                        ChatBubble(
+                            message = message.body,
+                            timestamp = message.formattedTime,
+                            isFromMe = message.senderId == currentUserId
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }
-
-        // Input Box di bagian paling bawah
-        ChatInputBox(
-            value = textInput,
-            onValueChange = { textInput = it },
-            onSendClick = {
-                if (textInput.isNotBlank()) {
-                    // Logic kirim pesan
-                    textInput = "" // Reset input setelah terkirim
-                }
-            }
-        )
     }
 }
 
-@Preview(showBackground = true)
-@Composable
-fun PreviewRoomChatScreen() {
-    IFixPediaTheme {
-        RoomChatScreen()
-    }
-}
+// TODO: ADD PRICE PROPOSAL
+
+//@Preview(showBackground = true, showSystemUi = true)
+//@Composable
+//private fun RoomChatScreenPreview() {
+//    IFixPediaTheme {
+//        RoomChatScreen(
+//            messages = listOf(
+//                Message(
+//                    id = "1",
+//                    senderId = "user_2",
+//                    body = "Halo teknisi, laptop saya mati total setelah kena air.",
+//                    createdAt = Date()
+//                ),
+//                Message(
+//                    id = "2",
+//                    senderId = "user_1",
+//                    body = "Halo kak, berikut estimasi biaya perbaikannya.",
+//                    createdAt = Date()
+//                ),
+//                Message(
+//                    id = "3",
+//                    senderId = "user_1",
+//                    type = MessageType.PRICE_PROPOSAL,
+//                    body = "Pembersihan korosi motherboard dan penggantian IC Power.",
+//                    offerPrice = 750000L,
+//                    createdAt = Date()
+//                )
+//            ),
+//            messageInput = "Halo, mau tanya...",
+//            currentUserId = "user_1",
+//            onMessageInputChange = {},
+//            onSendMessage = {},
+//            onBackClick = {}
+//        )
+//    }
+//}

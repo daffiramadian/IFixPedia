@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,23 +20,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ifixpedia.app.ui.theme.IFixPediaTheme
-import com.ifixpedia.app.ui.theme.InterFontFamily
-import com.ifixpedia.app.ui.theme.PrimaryOrange
-import com.ifixpedia.app.ui.theme.TextMuted
-import com.ifixpedia.app.ui.theme.White
 
 @Composable
 fun ChatInputBox(
@@ -47,38 +35,25 @@ fun ChatInputBox(
     onSendClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 18.dp)
+            .height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.Bottom
     ) {
-        Row(
+        InputBox(
+            value = value,
+            onValueChange = onValueChange,
             modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            InputBox(
-                value = value,
-                onValueChange = onValueChange,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .border(
-                        width = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outline,
-                        shape = RoundedCornerShape(16.dp)
-                    )
-            )
-            Spacer(Modifier.width(8.dp))
-            SendButton(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .aspectRatio(1f),
-                onClick = onSendClick
-            )
-        }
+                .weight(1f)
+        )
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        SendButton(
+            modifier = Modifier.size(40.dp),
+            onClick = onSendClick
+        )
     }
 }
 
@@ -86,37 +61,43 @@ fun ChatInputBox(
 fun InputBox(
     value: String,
     onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    placeholder: String = "Tulis pesan..."
+    modifier: Modifier = Modifier
 ) {
     val inputShape = RoundedCornerShape(16.dp)
 
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        textStyle = TextStyle(
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 12.sp,
-            fontFamily = InterFontFamily
-        ),
-        maxLines = 4,
+    Box(
+        contentAlignment = Alignment.CenterStart,
         modifier = modifier
-            .background(color = MaterialTheme.colorScheme.surface, shape = inputShape)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        decorationBox = { innerTextField ->
-            Box(contentAlignment = Alignment.CenterStart) {
-                if (value.isEmpty()) {
-                    Text(
-                        text = placeholder,
-                        color = MaterialTheme.colorScheme.secondary,
-                        fontSize = 12.sp,
-                        fontFamily = InterFontFamily
-                    )
-                }
-                innerTextField()
-            }
+            .background(
+                color = MaterialTheme.colorScheme.surface,
+                shape = inputShape
+            )
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outline,
+                shape = inputShape
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        if (value.isEmpty()) {
+            Text(
+                text = "Tulis pesan...",
+                color = MaterialTheme.colorScheme.secondary,
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
-    )
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                color = MaterialTheme.colorScheme.onSurface
+            ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 1,
+            maxLines = 4
+        )
+    }
 }
 
 @Composable
@@ -124,21 +105,19 @@ fun SendButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val iconColor = MaterialTheme.colorScheme.onPrimary
-    val shapeColor = MaterialTheme.colorScheme.primary
     val buttonShape = RoundedCornerShape(16.dp)
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .clip(buttonShape)
-            .background(shapeColor)
+            .background(MaterialTheme.colorScheme.primary)
             .clickable { onClick() }
     ) {
         Icon(
             imageVector = Icons.AutoMirrored.Filled.Send,
             contentDescription = "Kirim",
-            tint = iconColor,
+            tint = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.size(20.dp)
         )
     }
@@ -146,14 +125,12 @@ fun SendButton(
 
 @Preview(showBackground = true)
 @Composable
-fun PreviewInputBox() {
-    var text by remember { mutableStateOf("") }
+private fun ChatInputBoxPreview() {
     IFixPediaTheme {
         ChatInputBox(
-            value = text,
-            onValueChange = { text = it },
-            onSendClick = { text = "" }
+            value = "",
+            onValueChange = {},
+            onSendClick = {}
         )
     }
-
 }
