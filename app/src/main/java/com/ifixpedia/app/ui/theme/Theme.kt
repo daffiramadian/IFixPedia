@@ -21,6 +21,8 @@ private val LightColorScheme = lightColorScheme(
     primaryContainer = PrimaryOrangeLight,
     onPrimaryContainer = PrimaryOrangeDark,
 
+    tertiary = OnSuccessContainer,
+    onTertiary = SuccessContainer,
     tertiaryContainer = OrangeContainer,
     onTertiaryContainer = OnOrangeContainer,
 

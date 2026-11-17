@@ -18,21 +18,13 @@ import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-
-    @Inject
-    lateinit var supabase: SupabaseClient
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         setContent {
             IFixPediaTheme {
-//                val navController = rememberNavController()
-//                AppNavGraph(navController = navController)
-
-                RoomChatRoute(
-                    onBackClick = { finish() }
-                )
+                val navController = rememberNavController()
+                AppNavGraph(navController = navController)
             }
         }
     }

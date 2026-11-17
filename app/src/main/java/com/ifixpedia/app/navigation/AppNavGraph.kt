@@ -4,37 +4,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import com.ifixpedia.app.feature.chat.presentation.screens.RoomChatRoute
+import com.ifixpedia.app.feature.chat.navigation.RoomChatDestination
+import com.ifixpedia.app.feature.chat.navigation.chatGraph
 
-object Screen {
-    const val ROOM_CHAT = "room_chat"
-    const val STORAGE_TEST = "storage_test"
-}
+
 
 @Composable
 fun AppNavGraph(
     navController: NavHostController,
     modifier: Modifier = Modifier
 ) {
-    NavHost(
+    NavHost (
         navController = navController,
-        startDestination = Screen.ROOM_CHAT,
+        startDestination = RoomChatDestination(chatId = "6bd77c74-756a-43f9-a74e-6e19eaaf3d5d"),
         modifier = modifier
     ) {
-        composable(Screen.ROOM_CHAT) {
-            RoomChatRoute(
-                onBackClick = {
-                    navController.popBackStack()
-                }
-            )
-        }
-
-        // Jika StorageTestScreen masih ingin disimpan untuk uji coba lain
-        /*
-        composable(Screen.STORAGE_TEST) {
-            StorageTestScreen()
-        }
-        */
+        chatGraph(navController = navController)
     }
 }

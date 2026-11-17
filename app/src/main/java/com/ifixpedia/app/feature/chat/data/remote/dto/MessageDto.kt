@@ -1,7 +1,7 @@
 package com.ifixpedia.app.feature.chat.data.remote.dto
 
-import com.ifixpedia.app.domain.model.MessageType
 import com.ifixpedia.app.feature.chat.domain.models.Message
+import com.ifixpedia.app.feature.chat.domain.models.MessageType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.text.SimpleDateFormat
@@ -34,6 +34,7 @@ fun MessageDto.toDomain(): Message {
 
     return Message(
         id = this.id.orEmpty(),
+        chatId = this.chatId.orEmpty(),
         senderId = this.senderId,
         type = this.type,
         body = this.body,

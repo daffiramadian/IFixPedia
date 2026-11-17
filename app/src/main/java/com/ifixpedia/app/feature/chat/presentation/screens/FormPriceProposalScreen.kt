@@ -9,14 +9,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -25,38 +28,36 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ifixpedia.app.feature.chat.domain.models.UserRole
+import com.ifixpedia.app.feature.chat.presentation.FormPriceProposalViewState
 import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatTopBar
 import com.ifixpedia.app.feature.chat.presentation.utils.components.DeviceOrderSummaryCard
 import com.ifixpedia.app.ui.theme.IFixPediaTheme
 
 @Composable
-fun PriceProposalScreen(
+fun FormPriceProposalScreen(
+    uiState: FormPriceProposalViewState,
+    onPriceChange: (String) -> Unit,
+    onDescriptionChange: (String) -> Unit,
     onBackClick: () -> Unit,
-    onSubmitProposal: (price: String, description: String) -> Unit,
+    onSubmitClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var priceInput by remember { mutableStateOf("Rp750.000") }
-    var descriptionInput by remember {
-        mutableStateOf("Pembersihan korosi dan perbaikan rangkaian daya. Suku cadang dasar termasuk.")
-    }
+    val room = uiState.roomInfo
 
     Scaffold(
         topBar = {
             ChatTopBar(
                 role = UserRole.TECHNICIAN,
-                title = "Nadia Putri",
+                title = room?.partnerName.orEmpty(),
                 onBackClick = onBackClick
             )
         },
@@ -71,23 +72,24 @@ fun PriceProposalScreen(
                 .padding(16.dp)
         ) {
             Text(
-                text = "Diterima Teknisi - Chat aktif",
+                text = room?.partnerStatus ?: "Tidak Dapat Menampilkan Status",
                 style = MaterialTheme.typography.labelSmall.copy(
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
                 ),
                 modifier = Modifier.padding(bottom = 12.dp)
             )
-
-            DeviceOrderSummaryCard(
-                orderCode = "IFX-2026-001",
-                categoryTag = "Laptop",
-                deviceName = "ASUS VivoBook 14 - A416",
-                clientName = "Nadia Putri",
-                problemDescription = "Laptop tidak bisa menyala setelah terkena air.",
-                estimatedPriceRange = "Rp500.000–Rp1.200.000",
-                dateText = "8 Oktober 2026 - 09.05"
-            )
+            if (room != null) {
+                DeviceOrderSummaryCard(
+                    orderCode = room.orderCode,
+                    categoryTag = room.categoryTag,
+                    deviceName = room.deviceName,
+                    clientName =room.partnerName,
+                    problemDescription = room.problemDescription,
+                    estimatedPriceRange = room.estimatedPriceRange,
+                    dateText = room.orderDateText
+                )
+            }
 
             Spacer(modifier = Modifier.height(24.dp))
 
@@ -108,8 +110,11 @@ fun PriceProposalScreen(
             )
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
-                value = priceInput,
-                onValueChange = { priceInput = it },
+                value = uiState.priceInput,
+                onValueChange = onPriceChange,
+                placeholder = { Text("Contoh: 750000") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -129,8 +134,9 @@ fun PriceProposalScreen(
             )
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
-                value = descriptionInput,
-                onValueChange = { descriptionInput = it },
+                value = uiState.descriptionInput,
+                onValueChange = onDescriptionChange,
+                placeholder = { Text("Rincian jasa dan suku cadang...") },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(110.dp),
@@ -161,7 +167,7 @@ fun PriceProposalScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Harga ini diajukan kepada Nadia. Anda tidak dapat menyetujui harga atas nama klien.",
+                    text = "Harga ini diajukan kepada ${room?.partnerName ?: "klien"}. Anda tidak dapat menyetujui harga atas nama klien.",
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onTertiaryContainer
@@ -171,8 +177,18 @@ fun PriceProposalScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
+            uiState.errorMessage?.let { error ->
+                Text(
+                    text = error,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+            }
+
             Button(
-                onClick = { onSubmitProposal(priceInput, descriptionInput) },
+                onClick = onSubmitClick,
+                enabled = uiState.isSubmitEnabled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
@@ -182,10 +198,18 @@ fun PriceProposalScreen(
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             ) {
-                Text(
-                    text = "Kirim Pengajuan Harga",
-                    fontWeight = FontWeight.Bold
-                )
+                if (uiState.isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text(
+                        text = "Kirim Pengajuan Harga",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -205,16 +229,5 @@ fun PriceProposalScreen(
                 )
             }
         }
-    }
-}
-
-@Preview(showBackground = true, showSystemUi = true)
-@Composable
-private fun PriceProposalScreenPreview() {
-    IFixPediaTheme {
-        PriceProposalScreen(
-            onBackClick = {},
-            onSubmitProposal = { _, _ -> }
-        )
     }
 }

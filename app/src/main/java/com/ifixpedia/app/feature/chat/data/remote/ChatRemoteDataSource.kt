@@ -40,4 +40,12 @@ class ChatRemoteDataSource @Inject constructor (
             }
             .decodeSingle<ChatRoomInfoDto>()
     }
+
+    suspend fun updateOfferStatus(messageId: String, status: String) {
+        supabase.from("chat_messages").update(
+            { set("offer_status", status) }
+        ) {
+            filter { eq("id", messageId) }
+        }
+    }
 }
