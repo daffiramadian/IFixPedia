@@ -14,30 +14,39 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
+import androidx.compose.ui.text.style.TextOverflow
+import coil3.compose.SubcomposeAsyncImage
 import com.ifixpedia.app.R
 import com.ifixpedia.app.feature.client.technician_profile.domain.model.*
 import com.ifixpedia.app.ui.theme.*
 
+
+private val IdentitySpacing = 4.dp
 
 @Composable
 internal fun ratingLabel(profile: TechnicianProfile) =
     stringResource(R.string.tech_rating, decimal(profile.avgRating), profile.reviewCount)
 
 @Composable
-internal fun Identity(profile: TechnicianProfile, name: String?, subtitle: @Composable () -> Unit) {
+internal fun Identity(profile: TechnicianProfile, name: String?, limitWorkshopName: Boolean = false, subtitle: @Composable () -> Unit) {
     val label = name ?: profile.shopName
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(52.dp).clip(CircleShape).background(PrimaryOrangeLight), contentAlignment = Alignment.Center) {
-            Text(label.take(1), color = PrimaryOrangeDark)
-            profile.photoPath?.takeIf { it.isNotBlank() }?.let { path ->
+            val initial: @Composable () -> Unit = { Text(label.take(1), color = PrimaryOrangeDark) }
+            val path = profile.photoPath
+            if (path.isNullOrBlank()) initial() else {
                 val model = if (path.startsWith("https://") || path.startsWith("http://")) path else
                     com.ifixpedia.app.BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/public/avatars/" + android.net.Uri.encode(path, "/")
-                AsyncImage(model, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                SubcomposeAsyncImage(model, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                    alignment = Alignment.Center,
+                    loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { initial() } },
+                    error = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { initial() } })
             }
         }
-        Column(Modifier.weight(1f)) {
-            Heading(label)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(IdentitySpacing)) {
+            Text(label, style = MaterialTheme.typography.titleMedium, color = TextDark,
+                maxLines = if (limitWorkshopName && name == null) 2 else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.section03_star), null, Modifier.size(16.dp), tint = PrimaryOrange)
                 Spacer(Modifier.width(4.dp))

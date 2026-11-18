@@ -9,8 +9,8 @@ import java.time.Instant
 
 private val sampleReviews = listOf(ReviewItem("request", "Sari Wulandari", 5,
     "Penjelasannya jelas dan laptop kembali berfungsi.", Instant.parse("2026-10-02T08:00:00Z")))
-private fun sample(reviews: List<ReviewItem> = sampleReviews) = TechnicianProfileUiState(
-    TechnicianDetail(TechnicianProfile("preview", "Budi Servis", "Perbaikan laptop dan HP.",
+private fun sample(reviews: List<ReviewItem> = sampleReviews, shop: String = "Budi Servis") = TechnicianProfileUiState(
+    TechnicianDetail(TechnicianProfile("preview", shop, "Perbaikan laptop dan HP.",
         "Laptop & HP", 0.0, 0.0, null, if (reviews.isEmpty()) 0.0 else 4.9, reviews.size),
         RatingDistribution.from(reviews), reviews)
 )
@@ -28,15 +28,12 @@ private fun Example(state: TechnicianProfileUiState, extras: TechnicianExtras = 
     prices = listOf(ServicePrice("Pemeriksaan", 50000), ServicePrice("Perbaikan daya", note = "Berdasarkan pemeriksaan")),
     deviceByRequest = mapOf("request" to "Laptop")), 1.2)
 
-@Preview(widthDp = 440)
-@Composable private fun MapInfoCard() {
-    IFixPediaTheme {
-        TechnicianInfoCard(requireNotNull(sample().detail).profile, {}, {}, distanceKm = 1.2,
-            personalName = "Budi Santoso", address = "Jl. Melati No. 18, Sukamaju, Bandung")
-    }
-}
+@Preview(widthDp = 360, heightDp = 800, fontScale = 2f, showSystemUi = true)
+@Composable private fun LongWorkshopProfile() = Example(
+    sample(shop = "Bengkel Perbaikan Laptop dan Elektronik Budi Santoso Cabang Sukamaju Bandung"),
+    TechnicianExtras(personalName = "Budi Santoso", years = 6))
 
-@Preview @Composable private fun MinimalProfile() = Example(sample())
+@Preview(showSystemUi = true) @Composable private fun MinimalProfile() = Example(sample())
 @Preview @Composable private fun LoadingProfile() = Example(TechnicianProfileUiState())
 @Preview @Composable private fun FailedProfile() = Example(TechnicianProfileUiState(message = R.string.tech_failure))
 @Preview @Composable private fun MissingProfile() = Example(TechnicianProfileUiState(message = R.string.tech_missing, isNotFound = true))

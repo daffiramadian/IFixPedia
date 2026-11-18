@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
@@ -46,11 +47,14 @@ fun TechnicianProfileContent(
     distanceKm: Double? = null,
     onNotificationsClick: (() -> Unit)? = null
 ) {
-    Column(Modifier.fillMaxSize().background(BackgroundLight)) {
-        DetailHeader(onBackClick, onNotificationsClick)
-        val detail = state.detail
+    val detail = state.detail
+    Scaffold(
+        containerColor = BackgroundLight,
+        topBar = { DetailHeader(onBackClick, onNotificationsClick) },
+        bottomBar = { if (detail != null) BookingPanel(onBookClick) },
+    ) { bars ->
         if (detail == null) {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center,
+            Column(Modifier.fillMaxSize().padding(bars), verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 if (state.message == null) CircularProgressIndicator()
                 else {
@@ -59,7 +63,9 @@ fun TechnicianProfileContent(
                 }
             }
         } else {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
+            Column(Modifier.fillMaxSize().padding(top = bars.calculateTopPadding())
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .verticalScroll(rememberScrollState()).padding(bottom = bars.calculateBottomPadding()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 ProfileCard(detail.profile, extras)
                 LocationCard(detail.profile.shopName, extras, distanceKm)
@@ -67,14 +73,14 @@ fun TechnicianProfileContent(
                 if (extras.prices.isNotEmpty()) PriceCard(extras.prices)
                 ReviewsCard(detail, extras.deviceByRequest)
             }
-            BookingPanel(onBookClick)
         }
     }
 }
 
 @Composable
 private fun DetailHeader(back: () -> Unit, notifications: (() -> Unit)?) {
-    Row(Modifier.fillMaxWidth().background(SurfaceWhite).padding(horizontal = 8.dp, vertical = 6.dp),
+    Row(Modifier.fillMaxWidth().background(SurfaceWhite).statusBarsPadding()
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         IconButton(back) { Icon(painterResource(R.drawable.section00_arrow_back), stringResource(R.string.tech_back), tint = PrimaryOrange) }
         Column(Modifier.weight(1f)) {
@@ -108,16 +114,18 @@ internal fun Caption(text: String) {
 @Composable
 private fun ProfileCard(profile: TechnicianProfile, extras: TechnicianExtras) {
     Panel {
-        Identity(profile, extras.personalName) {
+        Identity(profile, extras.personalName, limitWorkshopName = true) {
             val experience = extras.years?.let { stringResource(R.string.tech_experience, it) }
             val subtitle = listOfNotNull(profile.shopName.takeIf { extras.personalName != null }, experience)
-            if (subtitle.isNotEmpty()) Caption(subtitle.joinToString(" · "))
+            if (subtitle.isNotEmpty()) Text(subtitle.joinToString(" · "), style = MaterialTheme.typography.bodyMedium,
+                color = TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (extras.verified == true) Surface(shape = CircleShape, color = SuccessContainer) {
             Text(stringResource(R.string.tech_verified), Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 color = OnSuccessContainer, style = MaterialTheme.typography.labelSmall)
         }
-        if (profile.bio.isNotBlank()) Caption(profile.bio)
+        if (profile.bio.isNotBlank()) Text(profile.bio, color = TextMuted,
+            style = MaterialTheme.typography.bodyMedium, lineHeight = MaterialTheme.typography.bodyLarge.lineHeight)
         val chips = profile.specialization.split("&", ",").map { it.trim() }.filter { it.isNotEmpty() } +
             listOfNotNull(extras.years?.let { stringResource(R.string.tech_years, it) })
         if (chips.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -197,7 +205,8 @@ private fun ReviewsCard(detail: TechnicianDetail, devices: Map<String, String>) 
 
 @Composable
 private fun BookingPanel(onBookClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().background(SurfaceWhite).padding(horizontal = 20.dp, vertical = 12.dp)) {
+    Box(Modifier.fillMaxWidth().background(SurfaceWhite).navigationBarsPadding()
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(horizontal = 20.dp, vertical = 12.dp)) {
         Button(onBookClick, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
             Text(stringResource(R.string.tech_book))
         }
