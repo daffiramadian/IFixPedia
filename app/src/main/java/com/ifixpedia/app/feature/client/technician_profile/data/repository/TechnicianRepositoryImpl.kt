@@ -13,36 +13,38 @@ import com.ifixpedia.app.feature.client.technician_profile.domain.model.Technici
 import com.ifixpedia.app.feature.client.technician_profile.domain.repository.TechnicianRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 class TechnicianRepositoryImpl @Inject constructor(
     private val remote: TechnicianRemoteDataSource
 ) : TechnicianRepository {
+    private suspend fun <T> ioResult(block: suspend CoroutineScope.() -> T): Result<T> = withContext(Dispatchers.IO) {
+        runCatching { block() }.onFailure { if (it is CancellationException) throw it }
+    }
+
     override suspend fun getTechnicianProfile(technicianId: String): Result<TechnicianProfile> =
-        runCatching {
+        ioResult {
             remote.getTechnicianPublic(technicianId)?.toDomain()
                 ?: throw TechnicianNotFoundException()
-        }.onFailure { if (it is CancellationException) throw it }
+        }
 
     override suspend fun getReviews(technicianId: String): Result<List<ReviewItem>> =
-        runCatching {
+        ioResult {
             remote.getReviews(technicianId).map { it.toDomain() }
-        }.onFailure { if (it is CancellationException) throw it }
+        }
 
     override suspend fun getTechnicianDetail(technicianId: String): Result<TechnicianDetail> =
-        runCatching {
-            coroutineScope {
+        ioResult {
+            kotlinx.coroutines.coroutineScope {
                 val profile = async { getTechnicianProfile(technicianId).getOrThrow() }
                 val reviews = async { getReviews(technicianId).getOrThrow() }
                 val items = reviews.await()
-                TechnicianDetail(
-                    profile = profile.await(),
-                    distribution = RatingDistribution.from(items),
-                    reviews = items
-                )
+                TechnicianDetail(profile.await(), RatingDistribution.from(items), items)
             }
-        }.onFailure { if (it is CancellationException) throw it }
+        }
 
     // Pemeriksaan aplikasi hanya untuk pesan ramah; aturan ditegakkan RLS server.
     // PostgrestRestException (kode error) belum tersedia di Supabase 3.0.1.
@@ -50,7 +52,7 @@ class TechnicianRepositoryImpl @Inject constructor(
         serviceRequestId: String,
         rating: Int,
         comment: String
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = ioResult {
         if (rating !in 1..5) throw ReviewException("Rating harus antara 1 sampai 5")
         val trimmedComment = comment.trim()
         val clientId = remote.currentUserId()
@@ -80,5 +82,5 @@ class TechnicianRepositoryImpl @Inject constructor(
                 cause = exception
             )
         }
-    }.onFailure { if (it is CancellationException) throw it }
+    }
 }

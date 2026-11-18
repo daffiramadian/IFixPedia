@@ -1,3 +1,31 @@
 <resources>
     <string name="app_name">IFixPedia</string>
+    <string name="tech_missing">Teknisi tidak ditemukan atau belum aktif.</string>
+    <string name="tech_failure">Profil gagal dimuat. Periksa koneksi Anda.</string>
+    <string name="tech_retry">Coba lagi</string>
+    <string name="tech_back">Kembali</string>
+    <string name="tech_client">KLIEN</string>
+    <string name="tech_title">Detail Teknisi</string>
+    <string name="tech_bell">Notifikasi</string>
+    <string name="tech_rating">%1$s · %2$d ulasan</string>
+    <string name="tech_years">%1$d tahun</string>
+    <string name="tech_experience">%1$d tahun pengalaman</string>
+    <string name="tech_verified">Mitra terverifikasi</string>
+    <string name="tech_location">Lokasi &amp; jam layanan</string>
+    <string name="tech_shop">Bengkel</string>
+    <string name="tech_distance">Jarak</string>
+    <string name="tech_km">%1$s km</string>
+    <string name="tech_hours">Jam layanan</string>
+    <string name="tech_fixed">Lokasi layanan tetap · bukan lokasi bergerak.</string>
+    <string name="tech_gallery">Galeri bengkel &amp; pekerjaan</string>
+    <string name="tech_prices">Referensi biaya layanan</string>
+    <string name="tech_from">Mulai %1$s</string>
+    <string name="tech_agreement">Harga final perlu persetujuan klien.</string>
+    <string name="tech_reviews">Ulasan pelanggan</string>
+    <string name="tech_empty">Belum ada ulasan untuk teknisi ini.</string>
+    <string name="tech_book">Booking Servis</string>
+    <string name="tech_view">Lihat Profil</string>
+    <string name="tech_select">Pilih Teknisi</string>
+    <string name="tech_star">★ %1$s</string>
+    <string name="tech_separator">%1$s · %2$s</string>
 </resources>

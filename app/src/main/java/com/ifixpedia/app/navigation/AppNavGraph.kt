@@ -8,6 +8,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
+import android.net.Uri
+import androidx.navigation.NavController
+import com.ifixpedia.app.feature.client.technician_profile.presentation.TechnicianProfileScreen
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -46,6 +49,7 @@ object AppRoutes {
 
     // Section 02 — Beranda Klien & Estimasi Biaya
     const val CLIENT_GRAPH = "client_graph"
+    const val TECHNICIAN_PROFILE = "client/technician/{technicianId}?distanceKm={distanceKm}"
     const val CLIENT_HOME = "client/home"
     const val ESTIMATE_STEP_1 = "client/estimate/step1"
     const val ESTIMATE_STEP_2 = "client/estimate/step2"
@@ -60,13 +64,19 @@ object Screen {
     const val STORAGE_TEST = "storage_test"
 }
 
+fun NavController.navigateToTechnicianProfile(id: String, distanceKm: Double? = null) {
+    val distance = distanceKm?.let { "?distanceKm=$it" }.orEmpty()
+    navigate("client/technician/${Uri.encode(id)}$distance")
+}
+
 private const val SLIDE_MS = 300
 
 @Composable
 fun AppNavGraph(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
-    startDestination: String = AppRoutes.SPLASH
+    startDestination: String = AppRoutes.SPLASH,
+    onBookTechnician: (String) -> Unit = {}
 ) {
     NavHost(
         navController = navController,
@@ -229,6 +239,20 @@ fun AppNavGraph(
             startDestination = AppRoutes.CLIENT_HOME,
             route = AppRoutes.CLIENT_GRAPH
         ) {
+            composable(
+                AppRoutes.TECHNICIAN_PROFILE,
+                arguments = listOf(
+                    navArgument("technicianId") { type = NavType.StringType },
+                    navArgument("distanceKm") { type = NavType.StringType; nullable = true; defaultValue = null }
+                )
+            ) { entry ->
+                TechnicianProfileScreen(
+                    viewModel = hiltViewModel(),
+                    distanceKm = entry.arguments?.getString("distanceKm")?.toDoubleOrNull(),
+                    onBackClick = { navController.popBackStack() },
+                    onBookClick = { onBookTechnician(requireNotNull(entry.arguments?.getString("technicianId"))) }
+                )
+            }
             composable(AppRoutes.CLIENT_HOME) { backStackEntry ->
                 val parentEntry = remember(backStackEntry) {
                     navController.getBackStackEntry(AppRoutes.CLIENT_GRAPH)
