@@ -1,0 +1,98 @@
+package com.ifixpedia.app.feature.map.presentation
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.ifixpedia.app.feature.map.data.MapTechnicianRepository
+import com.ifixpedia.app.feature.map.domain.MapTechnician
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+
+data class TechnicianMapUiState(
+    val technicians: List<MapTechnician> = emptyList(),
+    val currentUserId: String? = null,
+    val currentUserRole: String? = null,
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val isSavingLocation: Boolean = false
+)
+
+@HiltViewModel
+class TechnicianMapViewModel @Inject constructor(
+    private val repository: MapTechnicianRepository
+) : ViewModel() {
+    private val _state = MutableStateFlow(TechnicianMapUiState(isLoading = true))
+    val state: StateFlow<TechnicianMapUiState> = _state.asStateFlow()
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            _state.update { it.copy(isLoading = true, error = null) }
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val technicians = repository.getActiveTechnicians()
+                    technicians to runCatching { repository.getCurrentUserIdentity() }.getOrNull()
+                }
+            }
+            result.onSuccess { (technicians, identity) ->
+                _state.update {
+                    it.copy(
+                        technicians = technicians,
+                        currentUserId = identity?.id,
+                        currentUserRole = identity?.role,
+                        isLoading = false,
+                        error = null
+                    )
+                }
+            }.onFailure { throwable ->
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        error = throwable.message?.takeIf(String::isNotBlank)
+                            ?: "Teknisi belum dapat dimuat. Coba lagi."
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun saveShopLocation(
+        technicianId: String,
+        latitude: Double,
+        longitude: Double,
+        adminMode: Boolean
+    ): Result<Unit> {
+        _state.update { it.copy(isSavingLocation = true) }
+        val result = runCatching {
+            withContext(Dispatchers.IO) {
+                repository.updateShopLocation(technicianId, latitude, longitude, adminMode)
+            }
+        }
+        result.onSuccess {
+            _state.update { current ->
+                current.copy(
+                    technicians = current.technicians.map { technician ->
+                        if (technician.id == technicianId) technician.copy(
+                            latitude = latitude,
+                            longitude = longitude
+                        ) else technician
+                    },
+                    isSavingLocation = false,
+                    error = null
+                )
+            }
+        }.onFailure { throwable ->
+            _state.update { it.copy(isSavingLocation = false) }
+        }
+        return result
+    }
+}

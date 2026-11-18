@@ -1,10 +1,13 @@
 package com.ifixpedia.app.navigation
 
+import android.net.Uri
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -15,6 +18,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.ifixpedia.app.BuildConfig
 import com.ifixpedia.app.domain.model.Role
 import com.ifixpedia.app.feature.auth.presentation.AuthViewModel
 import com.ifixpedia.app.feature.auth.presentation.ForgotPasswordScreen
@@ -25,7 +29,11 @@ import com.ifixpedia.app.feature.client.estimate.presentation.ClientHomeScreen
 import com.ifixpedia.app.feature.client.estimate.presentation.DeviceProblemScreen
 import com.ifixpedia.app.feature.client.estimate.presentation.EstimateResultScreen
 import com.ifixpedia.app.feature.client.estimate.presentation.EstimateViewModel
+import com.ifixpedia.app.feature.map.presentation.ClientTechnicianMapScreen
+import com.ifixpedia.app.feature.map.presentation.TechnicianMapViewModel
+import com.ifixpedia.app.feature.map.presentation.TechnicianLocationPickerScreen
 import com.ifixpedia.app.feature.client.estimate.presentation.PhotoContactScreen
+import com.ifixpedia.app.feature.client.technician_profile.presentation.TechnicianProfileScreen
 import com.ifixpedia.app.feature.onboarding.presentation.OnboardingScreen
 import com.ifixpedia.app.feature.onboarding.presentation.RoleSelectionScreen
 import com.ifixpedia.app.feature.onboarding.presentation.SplashScreen
@@ -50,6 +58,18 @@ object AppRoutes {
     const val ESTIMATE_STEP_1 = "client/estimate/step1"
     const val ESTIMATE_STEP_2 = "client/estimate/step2"
     const val ESTIMATE_RESULT = "client/estimate/result"
+    const val CLIENT_TECHNICIAN_MAP = "client/technician-map/{category}"
+    const val TECHNICIAN_PROFILE = "client/technician/{technicianId}?distanceKm={distanceKm}"
+    const val TECHNICIAN_LOCATION_PICKER = "map/location-picker/{technicianId}/{mode}"
+
+    fun clientTechnicianMap(category: String): String = "client/technician-map/$category"
+    fun clientTechnicianProfile(technicianId: String, distanceKm: Double? = null): String {
+        val distance = distanceKm?.let {
+            "?distanceKm=${String.format(java.util.Locale.US, "%.4f", it)}"
+        }.orEmpty()
+        return "client/technician/${Uri.encode(technicianId)}$distance"
+    }
+    fun shopLocationPicker(technicianId: String, mode: String): String = "map/location-picker/$technicianId/$mode"
 
     // Chat
     const val ROOM_CHAT = "room_chat"
@@ -66,7 +86,7 @@ private const val SLIDE_MS = 300
 fun AppNavGraph(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
-    startDestination: String = AppRoutes.SPLASH
+    startDestination: String = if (BuildConfig.DEBUG && BuildConfig.MAP_TEST_MODE) AppRoutes.CLIENT_GRAPH else AppRoutes.SPLASH
 ) {
     NavHost(
         navController = navController,
@@ -226,16 +246,20 @@ fun AppNavGraph(
         }
 
         navigation(
-            startDestination = AppRoutes.CLIENT_HOME,
+            startDestination = if (BuildConfig.DEBUG && BuildConfig.MAP_TEST_MODE) AppRoutes.clientTechnicianMap("Laptop") else AppRoutes.CLIENT_HOME,
             route = AppRoutes.CLIENT_GRAPH
         ) {
             composable(AppRoutes.CLIENT_HOME) { backStackEntry ->
+                val mapReturnTab by backStackEntry.savedStateHandle
+                    .getStateFlow("map_return_tab", 0)
+                    .collectAsState()
                 val parentEntry = remember(backStackEntry) {
                     navController.getBackStackEntry(AppRoutes.CLIENT_GRAPH)
                 }
                 val estimateViewModel: EstimateViewModel = hiltViewModel(parentEntry)
                 ClientHomeScreen(
                     viewModel = estimateViewModel,
+                    initialSelectedTab = mapReturnTab,
                     onStartEstimate = { category ->
                         estimateViewModel.startNewEstimate(category)
                         navController.navigate(AppRoutes.ESTIMATE_STEP_1)
@@ -299,6 +323,9 @@ fun AppNavGraph(
                 val estimateViewModel: EstimateViewModel = hiltViewModel(parentEntry)
                 EstimateResultScreen(
                     viewModel = estimateViewModel,
+                    onFindTechnician = { category ->
+                        navController.navigate(AppRoutes.clientTechnicianMap(category))
+                    },
                     onBackToHome = {
                         navController.popBackStack(AppRoutes.CLIENT_HOME, inclusive = false)
                     },
@@ -307,6 +334,79 @@ fun AppNavGraph(
                             popUpTo(AppRoutes.CLIENT_HOME)
                         }
                     }
+                )
+            }
+
+            composable(
+                route = AppRoutes.CLIENT_TECHNICIAN_MAP,
+                arguments = listOf(navArgument("category") { type = NavType.StringType })
+            ) { backStackEntry ->
+                val parentEntry = remember(backStackEntry) {
+                    navController.getBackStackEntry(AppRoutes.CLIENT_GRAPH)
+                }
+                val mapViewModel: TechnicianMapViewModel = hiltViewModel(parentEntry)
+                val requestedBookingPreviewId by backStackEntry.savedStateHandle
+                    .getStateFlow<String?>("requested_booking_preview", null)
+                    .collectAsState()
+                ClientTechnicianMapScreen(
+                    category = backStackEntry.arguments?.getString("category").orEmpty(),
+                    viewModel = mapViewModel,
+                    onBack = { navController.popBackStack() },
+                    onNavigateHomeTab = { tab ->
+                        navController.getBackStackEntry(AppRoutes.CLIENT_HOME)
+                            .savedStateHandle["map_return_tab"] = tab
+                        navController.popBackStack(AppRoutes.CLIENT_HOME, inclusive = false)
+                    },
+                    onEditShopLocation = { technicianId, mode ->
+                        navController.navigate(AppRoutes.shopLocationPicker(technicianId, mode))
+                    },
+                    onOpenTechnicianProfile = { technicianId, distanceKm ->
+                        navController.navigate(AppRoutes.clientTechnicianProfile(technicianId, distanceKm))
+                    },
+                    requestedBookingPreviewId = requestedBookingPreviewId,
+                    onBookingPreviewHandled = {
+                        backStackEntry.savedStateHandle["requested_booking_preview"] = null
+                    }
+                )
+            }
+
+            composable(
+                route = AppRoutes.TECHNICIAN_PROFILE,
+                arguments = listOf(
+                    navArgument("technicianId") { type = NavType.StringType },
+                    navArgument("distanceKm") { type = NavType.StringType; nullable = true; defaultValue = null }
+                )
+            ) { backStackEntry ->
+                val technicianId = backStackEntry.arguments?.getString("technicianId").orEmpty()
+                TechnicianProfileScreen(
+                    viewModel = hiltViewModel(),
+                    distanceKm = backStackEntry.arguments?.getString("distanceKm")?.toDoubleOrNull(),
+                    onBackClick = { navController.popBackStack() },
+                    // Return to the map's explicit preview; this does not create a service request.
+                    onBookClick = {
+                        navController.previousBackStackEntry?.savedStateHandle
+                            ?.set("requested_booking_preview", technicianId)
+                        navController.popBackStack()
+                    }
+                )
+            }
+
+            composable(
+                route = AppRoutes.TECHNICIAN_LOCATION_PICKER,
+                arguments = listOf(
+                    navArgument("technicianId") { type = NavType.StringType },
+                    navArgument("mode") { type = NavType.StringType }
+                )
+            ) { backStackEntry ->
+                val parentEntry = remember(backStackEntry) {
+                    navController.getBackStackEntry(AppRoutes.CLIENT_GRAPH)
+                }
+                val mapViewModel: TechnicianMapViewModel = hiltViewModel(parentEntry)
+                TechnicianLocationPickerScreen(
+                    technicianId = backStackEntry.arguments?.getString("technicianId").orEmpty(),
+                    initialMode = backStackEntry.arguments?.getString("mode").orEmpty(),
+                    viewModel = mapViewModel,
+                    onBack = { navController.popBackStack() }
                 )
             }
         }

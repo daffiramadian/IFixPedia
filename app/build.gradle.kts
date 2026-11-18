@@ -39,6 +39,7 @@ android {
             localProperties.getProperty("GEMINI_API_KEY") ?: ""
         val groqApiKey =
             localProperties.getProperty("GROQ_API_KEY") ?: ""
+        val mapTestMode = localProperties.getProperty("MAP_TEST_MODE")?.equals("true", ignoreCase = true) == true
         val googleWebClientId =
             localProperties.getProperty("GOOGLE_WEB_CLIENT_ID")
                 ?: "183844731932-37jde91316n3j6bc83bb32750cjb45vv.apps.googleusercontent.com"
@@ -51,6 +52,7 @@ android {
 
         buildConfigField("String", "GROQ_API_KEY", "\"${groqApiKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
 
+        buildConfigField("Boolean", "MAP_TEST_MODE", mapTestMode.toString())
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${googleWebClientId.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
     }
 
@@ -80,6 +82,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.maplibreAndroid)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation("androidx.navigation:navigation-compose:2.8.5")
     implementation(platform(libs.supabase.bom))
