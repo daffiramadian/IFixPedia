@@ -2,16 +2,24 @@ package com.ifixpedia.app.feature.chat.presentation.client
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ifixpedia.app.feature.chat.domain.models.ChatRoomInfo
@@ -53,8 +62,9 @@ fun ClientChatScreen(
 
     val listState = rememberLazyListState()
     var isFirstLoad by remember { mutableStateOf(true) }
+    val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
-    LaunchedEffect(messages.size) {
+    LaunchedEffect(messages.size, isImeVisible) {
         if (messages.isNotEmpty()) {
             val headerItemCount = (if (errorMessage != null) 1 else 0) + (if (roomInfo != null) 2 else 0)
             val lastIndex = headerItemCount + messages.size - 1
@@ -69,30 +79,36 @@ fun ClientChatScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            Column {
-                ChatTopBar(
-                    role = if (roomInfo?.currentUserRole == UserRole.CLIENT) UserRole.TECHNICIAN else UserRole.CLIENT,
-                    title = roomInfo?.partnerName ?: "Memuat...",
-                    onBackClick = onBackClick
-                )
-                UserProfileHeader(
-                    name = roomInfo?.partnerName ?: "Memuat...",
-                    statusText = roomInfo?.partnerStatus ?: "Menghubungkan..."
-                )
+            Surface(color = MaterialTheme.colorScheme.background) {
+                Column {
+                    ChatTopBar(
+                        role = if (roomInfo?.currentUserRole == UserRole.CLIENT) UserRole.TECHNICIAN else UserRole.CLIENT,
+                        title = roomInfo?.partnerName ?: "Memuat...",
+                        onBackClick = onBackClick
+                    )
+                    UserProfileHeader(
+                        name = roomInfo?.partnerName ?: "Memuat...",
+                        statusText = roomInfo?.partnerStatus ?: "Menghubungkan..."
+                    )
+                }
             }
         },
         bottomBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp, 8.dp, 16.dp, 16.dp)
-            ) {
-                ChatInputBoxClient(
-                    value = messageInput,
-                    onValueChange = onMessageInputChange,
-                    onSendClick = onSendMessage
-                )
+            Surface(color = MaterialTheme.colorScheme.background) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    ChatInputBoxClient(
+                        value = messageInput,
+                        onValueChange = onMessageInputChange,
+                        onSendClick = onSendMessage
+                    )
+                }
             }
         },
         containerColor = MaterialTheme.colorScheme.background,
@@ -100,9 +116,11 @@ fun ClientChatScreen(
     ) { paddingValues ->
         LazyColumn(
             state = listState,
+            contentPadding = PaddingValues(bottom = 12.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .consumeWindowInsets(paddingValues)
                 .padding(horizontal = 16.dp)
         ) {
             errorMessage?.let { err ->

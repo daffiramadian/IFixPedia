@@ -1,9 +1,11 @@
 package com.ifixpedia.app.feature.chat.presentation.screens
 
 import android.util.Log
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -65,10 +67,15 @@ fun RoomChatRoute (
 
         UserRole.ADMIN -> {
             Box(
-                modifier = modifier.fillMaxSize(),
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
                 contentAlignment = Alignment.Center
             ) {
-                Text("Mode Admin tidak memiliki akses ruang chat ini")
+                Text(
+                    text = "Mode Admin tidak memiliki akses ruang chat ini",
+                    color = MaterialTheme.colorScheme.onBackground
+                )
             }
         }
 
@@ -89,7 +96,9 @@ fun RoomChatRoute (
                 )
             } else {
                 Box(
-                    modifier = modifier.fillMaxSize(),
+                    modifier = modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
                     contentAlignment = Alignment.Center
                 ) {
                     CircularProgressIndicator()

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -51,7 +52,7 @@ fun ChatInputBoxClient(
         Spacer(modifier = Modifier.width(8.dp))
 
         SendButton(
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier.size(44.dp),
             onClick = onSendClick
         )
     }
@@ -72,7 +73,8 @@ fun ChatInputBoxTechnician(
             .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.Bottom
     ) {
-        MakePriceProposal(onClick = onPriceProposalClick, enabled = enabled) // TODO: make onclick
+        MakePriceProposal(onClick = onPriceProposalClick, enabled = enabled)
+        Spacer(modifier = Modifier.width(8.dp))
         InputBox(
             value = value,
             onValueChange = onValueChange,
@@ -83,7 +85,7 @@ fun ChatInputBoxTechnician(
         Spacer(modifier = Modifier.width(8.dp))
 
         SendButton(
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier.size(44.dp),
             onClick = onSendClick
         )
     }
@@ -100,6 +102,7 @@ fun InputBox(
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = modifier
+            .defaultMinSize(minHeight = 44.dp)
             .background(
                 color = MaterialTheme.colorScheme.surface,
                 shape = inputShape
@@ -109,7 +112,7 @@ fun InputBox(
                 color = MaterialTheme.colorScheme.outline,
                 shape = inputShape
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         if (value.isEmpty()) {
             Text(
