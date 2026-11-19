@@ -1,6 +1,10 @@
 package com.ifixpedia.app.feature.map.data
 
+import com.ifixpedia.app.domain.model.CostEstimationDto
+import com.ifixpedia.app.domain.model.DeviceCategory
+import com.ifixpedia.app.domain.model.Estimation
 import com.ifixpedia.app.domain.model.Role
+import com.ifixpedia.app.domain.model.ServiceStatus
 import com.ifixpedia.app.feature.map.domain.MapTechnician
 import com.ifixpedia.app.feature.map.domain.MapUserIdentity
 import io.github.jan.supabase.SupabaseClient
@@ -36,6 +40,63 @@ private data class MapProfileRole(val role: String? = null)
 
 @Serializable
 private data class UpdatedTechnicianId(val id: String)
+
+@Serializable
+internal data class ServiceRequestInsertDto(
+    @SerialName("client_id") val clientId: String,
+    @SerialName("technician_id") val technicianId: String,
+    @SerialName("estimation_id") val estimationId: String? = null,
+    @SerialName("category") val category: String,
+    @SerialName("description") val description: String,
+    @SerialName("estimated_min") val estimatedMin: Long? = null,
+    @SerialName("estimated_max") val estimatedMax: Long? = null,
+    @SerialName("status") val status: String = ServiceStatus.NEGOTIATING
+)
+
+@Serializable
+private data class CreatedServiceRequestId(val id: String)
+
+internal fun buildServiceRequestInsertDto(
+    clientId: String,
+    technicianId: String,
+    category: String,
+    description: String?,
+    estimation: Estimation?,
+    remoteEstimation: CostEstimationDto?
+): ServiceRequestInsertDto {
+    val rawCategory = remoteEstimation?.category ?: estimation?.category ?: category
+    val resolvedCategory = if (rawCategory.equals(DeviceCategory.HP, ignoreCase = true)) {
+        DeviceCategory.HP
+    } else {
+        DeviceCategory.LAPTOP
+    }
+    val resolvedDescription = remoteEstimation?.description?.takeIf { it.isNotBlank() }
+        ?: estimation?.description?.trim()?.takeIf { it.isNotBlank() }
+        ?: estimation?.problemHeadline?.trim()?.takeIf { it.isNotBlank() }
+        ?: description?.trim()?.takeIf { it.isNotBlank() }
+        ?: "Permintaan servis ${if (resolvedCategory == DeviceCategory.HP) "HP" else "Laptop"}"
+    val resolvedEstimationId = remoteEstimation?.id?.takeIf { it.isNotBlank() }
+    val resolvedMin = (remoteEstimation?.estimatedMin ?: estimation?.estimatedMin)?.takeIf { it > 0L }
+    val resolvedMax = (remoteEstimation?.estimatedMax ?: estimation?.estimatedMax)?.takeIf { it > 0L }
+
+    return ServiceRequestInsertDto(
+        clientId = clientId,
+        technicianId = technicianId,
+        estimationId = resolvedEstimationId,
+        category = resolvedCategory,
+        description = resolvedDescription,
+        estimatedMin = resolvedMin,
+        estimatedMax = resolvedMax,
+        status = ServiceStatus.NEGOTIATING
+    )
+}
+
+internal fun isEstimationForeignKeyError(error: Throwable): Boolean {
+    val message = error.message.orEmpty()
+    return message.contains("23503") ||
+        message.contains("estimation_id", ignoreCase = true) ||
+        message.contains("foreign key", ignoreCase = true)
+}
 
 @Singleton
 class MapTechnicianRepository @Inject constructor(
@@ -119,6 +180,51 @@ class MapTechnicianRepository @Inject constructor(
 
         check(updatedRows.isNotEmpty()) {
             "Lokasi tidak tersimpan. Periksa izin database untuk tabel technicians."
+        }
+    }
+
+    suspend fun createServiceRequest(
+        technicianId: String,
+        category: String,
+        description: String? = null,
+        estimation: Estimation? = null
+    ): String {
+        require(technicianId.isNotBlank()) { "ID teknisi tidak valid." }
+        val clientId = supabase.auth.currentUserOrNull()?.id?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Sesi pengguna tidak ditemukan. Silakan masuk terlebih dahulu.")
+
+        val candidateEstimationId = estimation?.id?.takeIf { it.isNotBlank() }
+        val remoteEstimation = candidateEstimationId?.let { estId ->
+            runCatching {
+                supabase.from("cost_estimations").select {
+                    filter { eq("id", estId) }
+                }.decodeSingleOrNull<CostEstimationDto>()
+            }.getOrNull()
+        }
+
+        val dto = buildServiceRequestInsertDto(
+            clientId = clientId,
+            technicianId = technicianId,
+            category = category,
+            description = description,
+            estimation = estimation,
+            remoteEstimation = remoteEstimation
+        )
+
+        suspend fun insert(payload: ServiceRequestInsertDto): String {
+            return supabase.from("service_requests").insert(payload) {
+                select(columns = Columns.list("id"))
+            }.decodeSingle<CreatedServiceRequestId>().id
+        }
+
+        return try {
+            insert(dto)
+        } catch (error: Throwable) {
+            if (dto.estimationId != null && isEstimationForeignKeyError(error)) {
+                insert(dto.copy(estimationId = null))
+            } else {
+                throw error
+            }
         }
     }
 }

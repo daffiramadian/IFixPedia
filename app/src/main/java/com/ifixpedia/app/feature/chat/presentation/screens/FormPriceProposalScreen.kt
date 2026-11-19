@@ -33,14 +33,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ifixpedia.app.feature.chat.domain.models.UserRole
 import com.ifixpedia.app.feature.chat.presentation.FormPriceProposalViewState
 import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatTopBar
 import com.ifixpedia.app.feature.chat.presentation.utils.components.DeviceOrderSummaryCard
-import com.ifixpedia.app.ui.theme.IFixPediaTheme
 
 @Composable
 fun FormPriceProposalScreen(

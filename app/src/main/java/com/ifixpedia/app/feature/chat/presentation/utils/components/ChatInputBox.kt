@@ -25,10 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ifixpedia.app.feature.chat.presentation.utils.icons.PriceOfferIcon
-import com.ifixpedia.app.ui.theme.IFixPediaTheme
 
 @Composable
 fun ChatInputBoxClient(
@@ -166,18 +164,11 @@ private fun MakePriceProposal(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(8.dp)
+            .alpha(if (enabled) 1f else 0.4f)
     ) {
-        Box(
-            modifier = modifier
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(enabled = enabled, onClick = onClick)
-                .padding(8.dp)
-                .alpha(if (enabled) 1f else 0.4f)
-        ) {
-            PriceOfferIcon()
-        }
+        PriceOfferIcon()
     }
 }
 

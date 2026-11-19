@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 @HiltViewModel
@@ -28,16 +29,23 @@ class FormPriceProposalViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(FormPriceProposalViewState())
     val uiState: StateFlow<FormPriceProposalViewState> = _uiState.asStateFlow()
+    private val submitLock = AtomicBoolean(false)
 
     init {
         loadRoomInfo()
     }
 
     private fun loadRoomInfo() {
-//        val currentUserId = supabase.auth.currentUserOrNull()?.id ?: return
-
-        val currentUserId = supabase.auth.currentUserOrNull()?.id
-            ?: "d0f05796-3aa0-433c-97c6-6f1d88fa6dd4"
+        val currentUserId = supabase.auth.currentUserOrNull()?.id?.takeIf { it.isNotBlank() }
+        if (currentUserId == null) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    errorMessage = "Sesi pengguna tidak ditemukan. Silakan masuk terlebih dahulu."
+                )
+            }
+            return
+        }
 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
@@ -66,6 +74,16 @@ class FormPriceProposalViewModel @Inject constructor(
 
     fun submitProposal() {
         val currentState = _uiState.value
+        if (currentState.isSubmitting || currentState.isSuccess) return
+
+        val currentUserId = supabase.auth.currentUserOrNull()?.id?.takeIf { it.isNotBlank() }
+        if (currentUserId == null) {
+            _uiState.update {
+                it.copy(errorMessage = "Sesi pengguna tidak ditemukan. Silakan masuk terlebih dahulu.")
+            }
+            return
+        }
+
         val numericPrice = currentState.priceInput.toLongOrNull()
 
         if (numericPrice == null || numericPrice <= 0L) {
@@ -77,6 +95,7 @@ class FormPriceProposalViewModel @Inject constructor(
             _uiState.update { it.copy(errorMessage = "Penjelasan biaya wajib diisi") }
             return
         }
+        if (!submitLock.compareAndSet(false, true)) return
 
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
@@ -94,6 +113,10 @@ class FormPriceProposalViewModel @Inject constructor(
                         isSubmitting = false,
                         errorMessage = e.message ?: "Gagal mengirim pengajuan harga"
                     )
+                }
+            } finally {
+                if (!_uiState.value.isSuccess) {
+                    submitLock.set(false)
                 }
             }
         }

@@ -23,15 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ifixpedia.app.feature.chat.domain.models.ChatRoomInfo
 import com.ifixpedia.app.feature.chat.domain.models.Message
 import com.ifixpedia.app.feature.chat.domain.models.MessageType
 import com.ifixpedia.app.feature.chat.domain.models.OfferStatus
 import com.ifixpedia.app.feature.chat.domain.models.UserRole
-import com.ifixpedia.app.feature.chat.presentation.ChatViewModel
 import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatBubble
 import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatInputBoxTechnician
 import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatTopBar

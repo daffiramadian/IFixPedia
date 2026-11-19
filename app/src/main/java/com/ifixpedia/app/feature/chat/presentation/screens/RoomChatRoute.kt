@@ -73,11 +73,27 @@ fun RoomChatRoute (
         }
 
         null -> {
-            Box(
-                modifier = modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
+            if (uiState.errorMessage != null) {
+                ClientChatScreen(
+                    modifier = modifier,
+                    roomInfo = uiState.roomInfo,
+                    messages = uiState.messages,
+                    messageInput = uiState.messageInput,
+                    currentUserId = uiState.currentUserId,
+                    errorMessage = uiState.errorMessage,
+                    onMessageInputChange = viewModel::onMessageInputChange,
+                    onSendMessage = viewModel::sendMessage,
+                    onBackClick = onBackClick,
+                    onApproveProposal = viewModel::onApproveProposal,
+                    onNegotiateProposal = viewModel::onNegotiateProposal
+                )
+            } else {
+                Box(
+                    modifier = modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
             }
         }
     }
