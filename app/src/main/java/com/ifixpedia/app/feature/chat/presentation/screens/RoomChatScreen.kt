@@ -15,18 +15,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ifixpedia.app.domain.model.MessageType
 import com.ifixpedia.app.feature.chat.domain.models.ChatRoomInfo
+import com.ifixpedia.app.feature.chat.domain.models.MessageType
+import com.ifixpedia.app.feature.chat.domain.models.OfferStatus
 import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatBubble
-import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatInputBox
+import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatInputBoxTechnician
 import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatTopBar
 import com.ifixpedia.app.feature.chat.presentation.utils.components.DeviceOrderSummaryCard
 import com.ifixpedia.app.feature.chat.presentation.utils.components.PriceOfferCard
@@ -42,9 +39,13 @@ fun RoomChatScreen(
     onMessageInputChange: (String) -> Unit,
     onSendMessage: () -> Unit,
     onBackClick: () -> Unit,
+    onFormPriceProposalClick: () -> Unit,
+    onApproveProposal: (String) -> Unit,
+    onNegotiateProposal: (String) -> Unit,
+    enabled: Boolean,
     modifier: Modifier = Modifier
 ) {
-    var textInput by remember { mutableStateOf("") }
+//    var textInput by remember { mutableStateOf("") }
 
     Scaffold(
         topBar = {
@@ -66,10 +67,12 @@ fun RoomChatScreen(
                     .fillMaxWidth()
                     .padding(16.dp, 8.dp, 16.dp, 16.dp)
             ) {
-                ChatInputBox(
+                ChatInputBoxTechnician(
                     value = messageInput,
                     onValueChange = onMessageInputChange,
-                    onSendClick = onSendMessage
+                    onSendClick = onSendMessage,
+                    onPriceProposalClick = onFormPriceProposalClick,
+                    enabled = enabled
                 )
             }
         },
@@ -127,7 +130,13 @@ fun RoomChatScreen(
                             price = message.offerPrice?.toDouble() ?: 0.0,
                             description = message.body,
                             lowerEstimate = roomInfo?.lowerEstimate ?: 0.0, // TODO: Integrate with LLM
-                            upperEstimate = roomInfo?.upperEstimate ?: 0.0
+                            upperEstimate = roomInfo?.upperEstimate ?: 0.0,
+                            status = message.offerStatus ?: OfferStatus.PENDING,
+                            showActionButtons = message.senderId != currentUserId,
+                            onApprove = { onApproveProposal(message.id) },
+                            onNegotiate = { onNegotiateProposal(message.id) },
+                            isFromMe = message.senderId == currentUserId,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                     else -> {

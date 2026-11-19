@@ -22,6 +22,7 @@ class ChatViewModel @Inject constructor(
 ): ViewModel() {
     // Get chatId from nav arg
     private val chatId: String = savedStateHandle["chatId"] ?: "6bd77c74-756a-43f9-a74e-6e19eaaf3d5d" // TODO: USE ID CHAT FORM SERVICE_REQ
+//    private val currentUserId: String = "d0f05796-3aa0-433c-97c6-6f1d88fa6dd4" // TODO: USE ID USER FORM AUTENTICATION
     private val currentUserId: String = "e89a98a4-498e-424d-9ca4-2e8b57b49a72" // TODO: USE ID USER FORM AUTENTICATION
 
     private val _uiState = MutableStateFlow(
@@ -102,6 +103,42 @@ class ChatViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(errorMessage = "Gagal mengirim pesan ${e.message}")
                 }
+            }
+        }
+    }
+
+    fun onApproveProposal(messageId: String) {
+        if (messageId.isBlank()) return
+
+        val approvedPrice = _uiState.value.messages
+            .find { it.id == messageId }
+            ?.offerPrice
+
+        viewModelScope.launch {
+            try {
+                chatRepository.updateProposalStatus(
+                    chatId = chatId,
+                    messageId = messageId,
+                    isAccepted = true,
+                    approvedPrice = approvedPrice
+                )
+            } catch (e: Exception) {
+                _uiState.update { it.copy(errorMessage = e.message ?: "Gagal menyetujui harga") }
+            }
+        }
+    }
+
+    fun onNegotiateProposal(messageId: String) {
+        if (messageId.isBlank()) return
+        viewModelScope.launch {
+            try {
+                chatRepository.updateProposalStatus(
+                    chatId = chatId,
+                    messageId = messageId,
+                    isAccepted = false
+                )
+            } catch (e: Exception) {
+                _uiState.update { it.copy(errorMessage = e.message ?: "Gagal menolak pengajuan harga") }
             }
         }
     }

@@ -22,14 +22,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ifixpedia.app.feature.chat.presentation.utils.icons.PriceOfferIcon
 import com.ifixpedia.app.ui.theme.IFixPediaTheme
 
 @Composable
-fun ChatInputBox(
+fun ChatInputBoxClient(
     value: String,
     onValueChange: (String) -> Unit,
     onSendClick: () -> Unit,
@@ -41,6 +43,38 @@ fun ChatInputBox(
             .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.Bottom
     ) {
+        InputBox(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier
+                .weight(1f)
+        )
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        SendButton(
+            modifier = Modifier.size(40.dp),
+            onClick = onSendClick
+        )
+    }
+}
+
+@Composable
+fun ChatInputBoxTechnician(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onSendClick: () -> Unit,
+    onPriceProposalClick: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        MakePriceProposal(onClick = onPriceProposalClick, enabled = enabled) // TODO: make onclick
         InputBox(
             value = value,
             onValueChange = onValueChange,
@@ -123,14 +157,39 @@ fun SendButton(
     }
 }
 
-@Preview(showBackground = true)
 @Composable
-private fun ChatInputBoxPreview() {
-    IFixPediaTheme {
-        ChatInputBox(
-            value = "",
-            onValueChange = {},
-            onSendClick = {}
-        )
+private fun MakePriceProposal(
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(8.dp)
+    ) {
+        Box(
+            modifier = modifier
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(enabled = enabled, onClick = onClick)
+                .padding(8.dp)
+                .alpha(if (enabled) 1f else 0.4f)
+        ) {
+            PriceOfferIcon()
+        }
     }
 }
+
+//@Preview(showBackground = true)
+//@Composable
+//private fun ChatInputBoxPreview() {
+//    IFixPediaTheme {
+//        ChatInputBoxTechnician(
+//            value = "",
+//            onValueChange = {},
+//            onSendClick = {},
+//            onPriceProposalClick = {}
+//        )
+//    }
+//}

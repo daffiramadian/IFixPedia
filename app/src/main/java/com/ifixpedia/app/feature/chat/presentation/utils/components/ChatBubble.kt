@@ -37,8 +37,8 @@ fun ChatBubble(
     } else {
         RoundedCornerShape(
             topStart = 16.dp,
-            topEnd = 2.dp,
-            bottomStart = 16.dp,
+            topEnd = 16.dp,
+            bottomStart = 2.dp,
             bottomEnd = 16.dp
         )
     }
