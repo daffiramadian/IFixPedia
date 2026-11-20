@@ -40,6 +40,13 @@ import com.ifixpedia.app.feature.onboarding.presentation.OnboardingScreen
 import com.ifixpedia.app.feature.onboarding.presentation.RoleSelectionScreen
 import com.ifixpedia.app.feature.onboarding.presentation.SplashScreen
 import com.ifixpedia.app.feature.onboarding.presentation.WelcomeScreen
+import com.ifixpedia.app.feature.service_order.presentation.AdminPlaceholderScreen
+import com.ifixpedia.app.feature.service_order.presentation.ClientOrdersViewModel
+import com.ifixpedia.app.feature.service_order.presentation.ClientServiceDetailScreen
+import com.ifixpedia.app.feature.service_order.presentation.TechnicianGatePlaceholderScreen
+import com.ifixpedia.app.feature.technician.presentation.TechnicianMainScreen
+import com.ifixpedia.app.feature.technician.presentation.TechnicianServiceDetailScreen
+import java.util.concurrent.atomic.AtomicBoolean
 
 object AppRoutes {
     const val SPLASH = "splash"
@@ -63,6 +70,16 @@ object AppRoutes {
     const val CLIENT_TECHNICIAN_MAP = "client/technician-map/{category}"
     const val TECHNICIAN_PROFILE = "client/technician/{technicianId}?distanceKm={distanceKm}"
     const val TECHNICIAN_LOCATION_PICKER = "map/location-picker/{technicianId}/{mode}"
+    const val CLIENT_SERVICE_DETAIL = "client/service/{orderId}"
+
+    // Section 06-08 — Teknisi
+    const val TECHNICIAN_GRAPH = "technician_graph"
+    const val TECHNICIAN_HOME = "technician/home"
+    const val TECHNICIAN_SERVICE_DETAIL = "technician/service/{orderId}"
+    const val TECHNICIAN_GATE = "technician/gate/{status}"
+
+    // Section 09-11 — Admin
+    const val ADMIN_GRAPH = "admin_graph"
 
     fun clientTechnicianMap(category: String): String = "client/technician-map/$category"
     fun clientTechnicianProfile(technicianId: String, distanceKm: Double? = null): String {
@@ -71,7 +88,13 @@ object AppRoutes {
         }.orEmpty()
         return "client/technician/${Uri.encode(technicianId)}$distance"
     }
+    private fun encodeArg(value: String): String =
+        java.net.URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
+
     fun shopLocationPicker(technicianId: String, mode: String): String = "map/location-picker/$technicianId/$mode"
+    fun clientServiceDetail(orderId: String): String = "client/service/${encodeArg(orderId)}"
+    fun technicianServiceDetail(orderId: String): String = "technician/service/${encodeArg(orderId)}"
+    fun technicianGate(status: String): String = "technician/gate/${encodeArg(status)}"
 }
 
 fun NavController.navigateToTechnicianProfile(id: String, distanceKm: Double? = null) {
@@ -104,23 +127,14 @@ fun AppNavGraph(
             val authViewModel: AuthViewModel = hiltViewModel()
             SplashScreen(
                 onFinished = {
-                    authViewModel.checkStartupDestination { activeUser, hasCompletedOnboarding ->
-                        when {
-                            activeUser != null -> {
-                                navController.navigate(AppRoutes.CLIENT_GRAPH) {
-                                    popUpTo(AppRoutes.SPLASH) { inclusive = true }
-                                }
-                            }
-                            hasCompletedOnboarding -> {
-                                navController.navigate(AppRoutes.WELCOME) {
-                                    popUpTo(AppRoutes.SPLASH) { inclusive = true }
-                                }
-                            }
-                            else -> {
-                                navController.navigate(AppRoutes.ONBOARDING) {
-                                    popUpTo(AppRoutes.SPLASH) { inclusive = true }
-                                }
-                            }
+                    authViewModel.resolveStartupRoute { route, hasCompletedOnboarding ->
+                        val target = when {
+                            route != null -> route
+                            hasCompletedOnboarding -> AppRoutes.WELCOME
+                            else -> AppRoutes.ONBOARDING
+                        }
+                        navController.navigate(target) {
+                            popUpTo(AppRoutes.SPLASH) { inclusive = true }
                         }
                     }
                 }
@@ -189,7 +203,10 @@ fun AppNavGraph(
             enterTransition = { slideInHorizontally(tween(SLIDE_MS)) { it } },
             popEnterTransition = { slideInHorizontally(tween(SLIDE_MS)) { -it } }
         ) {
+            val authViewModel: AuthViewModel = hiltViewModel()
+            val routed = remember { AtomicBoolean(false) }
             LoginScreen(
+                viewModel = authViewModel,
                 onBack = {
                     if (!navController.popBackStack()) {
                         navController.navigate(AppRoutes.WELCOME) {
@@ -197,9 +214,13 @@ fun AppNavGraph(
                         }
                     }
                 },
-                onLoginSuccess = {
-                    navController.navigate(AppRoutes.CLIENT_GRAPH) {
-                        popUpTo(0) { inclusive = true }
+                onLoginSuccess = { loggedInUser ->
+                    if (routed.compareAndSet(false, true)) {
+                        authViewModel.resolvePostAuthRoute(loggedInUser) { route ->
+                            navController.navigate(route) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
                     }
                 },
                 onNavigateToRegister = {
@@ -218,12 +239,19 @@ fun AppNavGraph(
             popEnterTransition = { slideInHorizontally(tween(SLIDE_MS)) { -it } }
         ) { backStackEntry ->
             val roleArg = backStackEntry.arguments?.getString("role") ?: Role.CLIENT
+            val authViewModel: AuthViewModel = hiltViewModel()
+            val routed = remember { AtomicBoolean(false) }
             RegisterScreen(
                 initialRole = roleArg,
+                viewModel = authViewModel,
                 onBack = { navController.popBackStack() },
-                onRegisterSuccess = {
-                    navController.navigate(AppRoutes.CLIENT_GRAPH) {
-                        popUpTo(0) { inclusive = true }
+                onRegisterSuccess = { createdUser ->
+                    if (routed.compareAndSet(false, true)) {
+                        authViewModel.resolvePostAuthRoute(createdUser) { route ->
+                            navController.navigate(route) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
                     }
                 },
                 onNavigateToLogin = {
@@ -257,9 +285,17 @@ fun AppNavGraph(
                     navController.getBackStackEntry(AppRoutes.CLIENT_GRAPH)
                 }
                 val estimateViewModel: EstimateViewModel = hiltViewModel(parentEntry)
+                val clientOrdersViewModel: ClientOrdersViewModel = hiltViewModel(parentEntry)
+                val ordersState by clientOrdersViewModel.state.collectAsState()
                 ClientHomeScreen(
                     viewModel = estimateViewModel,
                     initialSelectedTab = mapReturnTab,
+                    serviceOrders = ordersState.orders,
+                    isLoadingOrders = ordersState.isLoading,
+                    onRefreshOrders = { clientOrdersViewModel.loadClientOrders() },
+                    onOpenServiceDetail = { orderId ->
+                        navController.navigate(AppRoutes.clientServiceDetail(orderId))
+                    },
                     onStartEstimate = { category ->
                         estimateViewModel.startNewEstimate(category)
                         navController.navigate(AppRoutes.ESTIMATE_STEP_1)
@@ -375,8 +411,8 @@ fun AppNavGraph(
                     },
                     currentEstimation = estimateState.currentEstimation,
                     fallbackDescription = estimateState.description,
-                    onOpenRoomChat = { chatId ->
-                        navController.navigateToRoomChat(chatId)
+                    onServiceRequestCreated = { orderId ->
+                        navController.navigate(AppRoutes.clientServiceDetail(orderId))
                     },
                     requestedBookingPreviewId = requestedBookingPreviewId,
                     onBookingPreviewHandled = {
@@ -428,6 +464,92 @@ fun AppNavGraph(
                     onBack = { navController.popBackStack() }
                 )
             }
+
+            composable(
+                route = AppRoutes.CLIENT_SERVICE_DETAIL,
+                arguments = listOf(navArgument("orderId") { type = NavType.StringType })
+            ) {
+                ClientServiceDetailScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenChat = { chatId ->
+                        navController.navigateToRoomChat(chatId)
+                    },
+                    onOpenTechnicianProfile = { techId ->
+                        navController.navigate(AppRoutes.clientTechnicianProfile(techId))
+                    }
+                )
+            }
+        }
+
+        navigation(
+            startDestination = AppRoutes.TECHNICIAN_HOME,
+            route = AppRoutes.TECHNICIAN_GRAPH
+        ) {
+            composable(AppRoutes.TECHNICIAN_HOME) {
+                TechnicianMainScreen(
+                    onOpenOrderDetail = { orderId ->
+                        navController.navigate(AppRoutes.technicianServiceDetail(orderId))
+                    },
+                    onOpenChat = { chatId ->
+                        navController.navigateToRoomChat(chatId)
+                    },
+                    onLoggedOut = {
+                        navController.navigate(AppRoutes.WELCOME) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                )
+            }
+
+            composable(
+                route = AppRoutes.TECHNICIAN_SERVICE_DETAIL,
+                arguments = listOf(navArgument("orderId") { type = NavType.StringType })
+            ) {
+                TechnicianServiceDetailScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenChat = { chatId ->
+                        navController.navigateToRoomChat(chatId)
+                    }
+                )
+            }
+        }
+
+        composable(
+            route = AppRoutes.TECHNICIAN_GATE,
+            arguments = listOf(navArgument("status") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val authViewModel: AuthViewModel = hiltViewModel()
+            TechnicianGatePlaceholderScreen(
+                status = backStackEntry.arguments?.getString("status").orEmpty(),
+                onRefreshStatus = {
+                    authViewModel.refreshCurrentUserRoute { route ->
+                        val target = route ?: AppRoutes.WELCOME
+                        navController.navigate(target) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                },
+                onLogout = {
+                    authViewModel.logout {
+                        navController.navigate(AppRoutes.WELCOME) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                }
+            )
+        }
+
+        composable(route = AppRoutes.ADMIN_GRAPH) {
+            val authViewModel: AuthViewModel = hiltViewModel()
+            AdminPlaceholderScreen(
+                onLogout = {
+                    authViewModel.logout {
+                        navController.navigate(AppRoutes.WELCOME) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                }
+            )
         }
 
         chatGraph(navController = navController)

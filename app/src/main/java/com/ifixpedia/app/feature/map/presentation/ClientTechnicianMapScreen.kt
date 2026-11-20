@@ -192,6 +192,7 @@ fun ClientTechnicianMapScreen(
     currentEstimation: Estimation? = null,
     fallbackDescription: String? = null,
     onOpenRoomChat: (chatId: String) -> Unit = {},
+    onServiceRequestCreated: (orderId: String) -> Unit = onOpenRoomChat,
     requestedBookingPreviewId: String? = null,
     onBookingPreviewHandled: () -> Unit = {}
 ) {
@@ -614,9 +615,9 @@ fun ClientTechnicianMapScreen(
                 }
             },
             containerColor = SurfaceWhite,
-            title = { Text("Pilih ${selectedTechnician.shopName}?") },
+            title = { Text("Kirim booking ke ${selectedTechnician.shopName}?") },
             text = {
-                Text("Buat permintaan servis dan buka ruang chat dengan ${selectedTechnician.shopName}?")
+                Text("Permintaan servis akan dikirim ke ${selectedTechnician.shopName}. Ruang chat akan aktif setelah teknisi menerima booking.")
             },
             confirmButton = {
                 TextButton(
@@ -631,9 +632,9 @@ fun ClientTechnicianMapScreen(
                                 description = fallbackDescription,
                                 estimation = currentEstimation
                             )
-                            result.onSuccess { chatId ->
+                            result.onSuccess { requestId ->
                                 showTechnicianConfirmation = false
-                                onOpenRoomChat(chatId)
+                                onServiceRequestCreated(requestId)
                             }.onFailure { error ->
                                 showTechnicianConfirmation = false
                                 snackbarHostState.showSnackbar(
@@ -644,7 +645,7 @@ fun ClientTechnicianMapScreen(
                     }
                 ) {
                     Text(
-                        text = if (mapState.isCreatingServiceRequest) "Memproses..." else "Pilih",
+                        text = if (mapState.isCreatingServiceRequest) "Memproses..." else "Kirim Booking",
                         color = PrimaryOrange,
                         fontWeight = FontWeight.SemiBold
                     )

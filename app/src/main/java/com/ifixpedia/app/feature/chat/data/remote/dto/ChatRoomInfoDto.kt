@@ -25,9 +25,12 @@ data class ChatRoomInfoDto(
 )
 
 fun ChatRoomInfoDto.toDomain(currentUserId: String): ChatRoomInfo {
-    val isClient = currentUserId == this.clientId
-    val role = if (isClient) UserRole.CLIENT else UserRole.TECHNICIAN
-    val partnerName = if (isClient) this.technicianName else this.clientName
+    val role = when (currentUserId) {
+        this.clientId -> UserRole.CLIENT
+        this.technicianId -> UserRole.TECHNICIAN
+        else -> UserRole.ADMIN
+    }
+    val partnerName = if (role == UserRole.CLIENT) this.technicianName else this.clientName
 
     val lower = this.lowerEstimate ?: 0.0
     val upper = this.upperEstimate ?: 0.0

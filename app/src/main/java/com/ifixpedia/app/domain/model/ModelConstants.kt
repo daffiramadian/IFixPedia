@@ -13,15 +13,19 @@ object DeviceCategory {
 
 object VerificationStatus {
     const val PENDING = "pending"
+    const val NEEDS_REVISION = "needs_revision"
     const val ACTIVE = "active"
     const val REJECTED = "rejected"
 }
 
 object ServiceStatus {
     const val PENDING = "pending"
+    const val CANCELLED = "cancelled"
     const val REJECTED = "rejected"
     const val NEGOTIATING = "negotiating"
     const val PRICE_AGREED = "price_agreed"
+    const val DEVICE_RECEIVED = "device_received"
     const val IN_PROGRESS = "in_progress"
+    const val AWAITING_RETURN = "awaiting_return"
     const val COMPLETED = "completed"
 }

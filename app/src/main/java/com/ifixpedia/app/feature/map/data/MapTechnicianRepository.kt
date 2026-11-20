@@ -50,7 +50,7 @@ internal data class ServiceRequestInsertDto(
     @SerialName("description") val description: String,
     @SerialName("estimated_min") val estimatedMin: Long? = null,
     @SerialName("estimated_max") val estimatedMax: Long? = null,
-    @SerialName("status") val status: String = ServiceStatus.NEGOTIATING
+    @SerialName("status") val status: String = ServiceStatus.PENDING
 )
 
 @Serializable
@@ -87,7 +87,7 @@ internal fun buildServiceRequestInsertDto(
         description = resolvedDescription,
         estimatedMin = resolvedMin,
         estimatedMax = resolvedMax,
-        status = ServiceStatus.NEGOTIATING
+        status = ServiceStatus.PENDING
     )
 }
 

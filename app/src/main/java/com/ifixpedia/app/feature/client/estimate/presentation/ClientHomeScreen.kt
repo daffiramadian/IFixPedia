@@ -76,6 +76,11 @@ import com.ifixpedia.app.R
 import com.ifixpedia.app.domain.model.DeviceCategory
 import com.ifixpedia.app.domain.model.Estimation
 import com.ifixpedia.app.feature.auth.presentation.TermsAndPrivacyDialog
+import com.ifixpedia.app.feature.service_order.domain.model.OrderFilterGroup
+import com.ifixpedia.app.feature.service_order.domain.model.ServiceOrder
+import com.ifixpedia.app.feature.service_order.domain.model.formatOrderRupiah
+import com.ifixpedia.app.feature.service_order.domain.model.formatOrderTimestamp
+import com.ifixpedia.app.feature.service_order.presentation.OrderStatusBadge
 import com.ifixpedia.app.ui.theme.AppThemeState
 import com.ifixpedia.app.ui.theme.BackgroundLight
 import com.ifixpedia.app.ui.theme.BorderColor
@@ -85,6 +90,7 @@ import com.ifixpedia.app.ui.theme.InterFontFamily
 import com.ifixpedia.app.ui.theme.PrimaryOrange
 import com.ifixpedia.app.ui.theme.PrimaryOrangeDark
 import com.ifixpedia.app.ui.theme.PrimaryOrangeLight
+import com.ifixpedia.app.ui.theme.SuccessGreen
 import com.ifixpedia.app.ui.theme.SurfaceWhite
 import com.ifixpedia.app.ui.theme.TextDark
 import com.ifixpedia.app.ui.theme.TextMuted
@@ -122,7 +128,11 @@ fun ClientHomeScreen(
     onStartEstimate: (String) -> Unit,
     onOpenEstimationResult: (Estimation) -> Unit,
     onLoggedOut: () -> Unit,
-    initialSelectedTab: Int = 0
+    initialSelectedTab: Int = 0,
+    serviceOrders: List<ServiceOrder> = emptyList(),
+    isLoadingOrders: Boolean = false,
+    onRefreshOrders: () -> Unit = {},
+    onOpenServiceDetail: (String) -> Unit = {}
 ) {
     ClientSystemBars()
     val state by viewModel.state.collectAsState()
@@ -134,6 +144,7 @@ fun ClientHomeScreen(
 
     LaunchedEffect(Unit) {
         viewModel.loadHomeData()
+        onRefreshOrders()
     }
 
     LaunchedEffect(initialSelectedTab) {
@@ -233,18 +244,26 @@ fun ClientHomeScreen(
                     firstName = firstName,
                     initials = initials,
                     profilePhotoBytes = state.profilePhotoBytes,
+                    latestOrder = serviceOrders.firstOrNull { it.filterGroup != OrderFilterGroup.FINISHED }
+                        ?: serviceOrders.firstOrNull(),
                     latestEstimation = state.estimationsHistory.firstOrNull(),
                     onChooseLaptop = { onStartEstimate(DeviceCategory.LAPTOP) },
                     onChooseHp = { onStartEstimate(DeviceCategory.HP) },
+                    onOpenServiceDetail = onOpenServiceDetail,
                     onOpenEstimationResult = onOpenEstimationResult,
                     onOpenHistoryTab = { selectedTab = 1 },
                     onOpenHelp = { showHelpDialog = true }
                 )
 
                 1 -> HistoryTabContent(
+                    serviceOrders = serviceOrders,
                     history = state.estimationsHistory,
-                    isLoading = state.isLoadingHome,
-                    onRefresh = { viewModel.loadHomeData() },
+                    isLoading = state.isLoadingHome || isLoadingOrders,
+                    onRefresh = {
+                        viewModel.loadHomeData()
+                        onRefreshOrders()
+                    },
+                    onOpenServiceDetail = onOpenServiceDetail,
                     onOpenEstimationResult = onOpenEstimationResult,
                     onCreateNew = { onStartEstimate(DeviceCategory.LAPTOP) }
                 )
@@ -473,9 +492,11 @@ private fun HomeTabContent(
     firstName: String,
     initials: String,
     profilePhotoBytes: ByteArray?,
+    latestOrder: ServiceOrder?,
     latestEstimation: Estimation?,
     onChooseLaptop: () -> Unit,
     onChooseHp: () -> Unit,
+    onOpenServiceDetail: (String) -> Unit,
     onOpenEstimationResult: (Estimation) -> Unit,
     onOpenHistoryTab: () -> Unit,
     onOpenHelp: () -> Unit
@@ -661,6 +682,60 @@ private fun HomeTabContent(
 
         Spacer(Modifier.height(16.dp))
 
+        if (latestOrder != null) {
+            Surface(
+                color = SurfaceWhite,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, BorderColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenServiceDetail(latestOrder.id) }
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = latestOrder.orderCode,
+                            color = TextMuted,
+                            fontFamily = InterFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                        OrderStatusBadge(latestOrder.status)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "${latestOrder.categoryLabel} · ${latestOrder.shopName}",
+                        color = BrandNavy,
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = latestOrder.description,
+                        color = TextMuted,
+                        fontFamily = InterFontFamily,
+                        fontSize = 13.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "Lihat detail servis →",
+                        color = PrimaryOrange,
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+
         // Latest Estimate / Active Card
         Surface(
             color = SurfaceWhite,
@@ -782,15 +857,25 @@ private fun HomeTabContent(
 
 @Composable
 private fun HistoryTabContent(
+    serviceOrders: List<ServiceOrder>,
     history: List<Estimation>,
     isLoading: Boolean,
     onRefresh: () -> Unit,
+    onOpenServiceDetail: (String) -> Unit,
     onOpenEstimationResult: (Estimation) -> Unit,
     onCreateNew: () -> Unit
 ) {
     val filters = remember { listOf("Semua", "Menunggu", "Berlangsung", "Selesai") }
     var selectedFilter by remember { mutableStateOf("Semua") }
-    val visibleItems = remember(history, selectedFilter) {
+    val visibleOrders = remember(serviceOrders, selectedFilter) {
+        when (selectedFilter) {
+            "Menunggu" -> serviceOrders.filter { it.filterGroup == OrderFilterGroup.WAITING }
+            "Berlangsung" -> serviceOrders.filter { it.filterGroup == OrderFilterGroup.ACTIVE }
+            "Selesai" -> serviceOrders.filter { it.filterGroup == OrderFilterGroup.FINISHED }
+            else -> serviceOrders
+        }
+    }
+    val visibleEstimations = remember(history, selectedFilter) {
         if (selectedFilter == "Semua") history else emptyList()
     }
 
@@ -861,7 +946,7 @@ private fun HistoryTabContent(
             }
         }
 
-        if (visibleItems.isEmpty()) {
+        if (visibleOrders.isEmpty() && visibleEstimations.isEmpty()) {
             Surface(
                 color = SurfaceWhite,
                 shape = RoundedCornerShape(16.dp),
@@ -904,7 +989,7 @@ private fun HistoryTabContent(
                         text = if (selectedFilter == "Semua") {
                             "Setelah Anda membuat estimasi atau mengirim booking, riwayatnya akan muncul di sini."
                         } else {
-                            "Riwayat booking dengan status \"$selectedFilter\" akan muncul setelah fitur penemuan teknisi terhubung."
+                            "Belum ada pesanan dengan status \"$selectedFilter\"."
                         },
                         color = TextMuted,
                         fontFamily = InterFontFamily,
@@ -932,7 +1017,97 @@ private fun HistoryTabContent(
                 }
             }
         } else {
-            visibleItems.forEach { item ->
+            visibleOrders.forEach { order ->
+                val timestampText = formatOrderTimestamp(order.createdAt)
+                Surface(
+                    color = SurfaceWhite,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, BorderColor),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenServiceDetail(order.id) }
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = order.orderCode,
+                                color = TextMuted,
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                            OrderStatusBadge(order.status)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "${order.categoryLabel} · ${order.description}",
+                            color = BrandNavy,
+                            fontFamily = InterFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = buildString {
+                                append(order.shopName)
+                                if (timestampText.isNotBlank()) append(" · $timestampText")
+                            },
+                            color = TextMuted,
+                            fontFamily = InterFontFamily,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Harga disepakati",
+                                color = TextMuted,
+                                fontFamily = InterFontFamily,
+                                fontSize = 12.sp
+                            )
+                            Text(
+                                text = order.finalPrice?.let(::formatOrderRupiah) ?: "Belum disepakati",
+                                color = if (order.finalPrice != null) SuccessGreen else BrandNavy,
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = "Lihat detail servis →",
+                            color = PrimaryOrange,
+                            fontFamily = InterFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+
+            if (visibleEstimations.isNotEmpty()) {
+                Text(
+                    text = "Riwayat Estimasi AI",
+                    color = TextMuted,
+                    fontFamily = InterFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+
+            visibleEstimations.forEach { item ->
                 val categoryLabel = if (item.category == DeviceCategory.HP) "HP" else "Laptop"
                 val headerDevice = if (item.brand.isNotBlank()) {
                     "$categoryLabel · ${item.brand}"

@@ -1,0 +1,141 @@
+package com.ifixpedia.app.feature.technician.presentation
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.ifixpedia.app.feature.service_order.data.ServiceOrderRepository
+import com.ifixpedia.app.feature.service_order.domain.model.ServiceOrder
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.inject.Inject
+
+data class TechnicianServiceDetailUiState(
+    val order: ServiceOrder? = null,
+    val isLoading: Boolean = true,
+    val isSubmittingAction: Boolean = false,
+    val error: String? = null,
+    val actionSuccessMessage: String? = null
+)
+
+@HiltViewModel
+class TechnicianServiceDetailViewModel @Inject constructor(
+    private val repository: ServiceOrderRepository,
+    savedStateHandle: SavedStateHandle
+) : ViewModel() {
+
+    private val orderId: String = savedStateHandle.get<String>("orderId").orEmpty()
+    private val actionLock = AtomicBoolean(false)
+
+    private val _state = MutableStateFlow(TechnicianServiceDetailUiState())
+    val state: StateFlow<TechnicianServiceDetailUiState> = _state.asStateFlow()
+
+    init {
+        loadOrder()
+    }
+
+    fun loadOrder() {
+        if (orderId.isBlank()) {
+            _state.update { it.copy(isLoading = false, error = "ID pesanan tidak valid.") }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(isLoading = true, error = null) }
+            runCatching {
+                withContext(Dispatchers.IO) { repository.getOrderById(orderId) }
+            }.onSuccess { order ->
+                _state.update {
+                    it.copy(
+                        order = order,
+                        isLoading = false,
+                        error = if (order == null) "Pesanan servis tidak ditemukan." else null
+                    )
+                }
+            }.onFailure { throwable ->
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        error = throwable.message ?: "Gagal memuat detail pesanan."
+                    )
+                }
+            }
+        }
+    }
+
+    fun acceptOrder(onAccepted: (String) -> Unit = {}) {
+        runAction(
+            successMessage = "Pesanan diterima. Chat dengan klien kini tersedia.",
+            onSuccess = { onAccepted(orderId) }
+        ) {
+            repository.acceptOrder(orderId)
+        }
+    }
+
+    fun rejectOrder(reason: String?) {
+        runAction("Pesanan telah ditolak.") {
+            repository.rejectOrder(orderId, reason)
+        }
+    }
+
+    fun markDeviceReceived() {
+        runAction("Penerimaan perangkat tercatat.") {
+            repository.markDeviceReceived(orderId)
+        }
+    }
+
+    fun startWork() {
+        runAction("Status diubah menjadi Sedang Dikerjakan.") {
+            repository.startWork(orderId)
+        }
+    }
+
+    fun markAwaitingReturn(completionNote: String?) {
+        runAction("Servis ditandai selesai, menunggu pengembalian perangkat.") {
+            repository.markAwaitingReturn(orderId, completionNote)
+        }
+    }
+
+    fun markCompleted(completionNote: String?) {
+        runAction("Perangkat telah ditandai dikembalikan kepada klien.") {
+            repository.markCompleted(orderId, completionNote)
+        }
+    }
+
+    private fun runAction(
+        successMessage: String,
+        onSuccess: () -> Unit = {},
+        block: suspend () -> Unit
+    ) {
+        if (orderId.isBlank() || !actionLock.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            _state.update { it.copy(isSubmittingAction = true, error = null, actionSuccessMessage = null) }
+            try {
+                withContext(Dispatchers.IO) { block() }
+                val refreshed = withContext(Dispatchers.IO) { repository.getOrderById(orderId) }
+                _state.update {
+                    it.copy(
+                        order = refreshed ?: it.order,
+                        isSubmittingAction = false,
+                        actionSuccessMessage = successMessage
+                    )
+                }
+                onSuccess()
+            } catch (throwable: Throwable) {
+                _state.update {
+                    it.copy(
+                        isSubmittingAction = false,
+                        error = throwable.message ?: "Gagal memperbarui status pesanan."
+                    )
+                }
+            } finally {
+                actionLock.set(false)
+            }
+        }
+    }
+}
