@@ -6,19 +6,38 @@ import androidx.lifecycle.viewModelScope
 import com.ifixpedia.app.data.local.AppLocalDao
 import com.ifixpedia.app.domain.model.Role
 import com.ifixpedia.app.domain.model.User
+import com.ifixpedia.app.domain.model.VerificationStatus
 import com.ifixpedia.app.feature.auth.domain.repository.AuthRepository
+import com.ifixpedia.app.feature.service_order.data.ServiceOrderRepository
+import com.ifixpedia.app.navigation.AppRoutes
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
+
+internal fun computePostAuthRoute(role: String, verificationStatus: String?): String =
+    when {
+        role.equals(Role.ADMIN, ignoreCase = true) -> AppRoutes.ADMIN_GRAPH
+        role.equals(Role.TEKNISI, ignoreCase = true) -> {
+            if (verificationStatus.equals(VerificationStatus.ACTIVE, ignoreCase = true)) {
+                AppRoutes.TECHNICIAN_GRAPH
+            } else {
+                AppRoutes.technicianGate(verificationStatus ?: "unregistered")
+            }
+        }
+        else -> AppRoutes.CLIENT_GRAPH
+    }
 
 @HiltViewModel
 class AuthViewModel @Inject constructor(
     private val authRepository: AuthRepository,
-    private val appLocalDao: AppLocalDao
+    private val appLocalDao: AppLocalDao,
+    private val serviceOrderRepository: ServiceOrderRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(AuthViewState())
@@ -248,6 +267,69 @@ class AuthViewModel @Inject constructor(
             val user = authRepository.getCurrentUser().getOrNull()
             val hasCompletedOnboarding = appLocalDao.getPreferences()?.hasCompletedOnboarding == true
             onResult(user, hasCompletedOnboarding)
+        }
+    }
+
+    fun resolveStartupRoute(onResult: (route: String?, hasCompletedOnboarding: Boolean) -> Unit) {
+        viewModelScope.launch {
+            val user = authRepository.getCurrentUser().getOrNull()
+            val hasCompletedOnboarding = withContext(Dispatchers.IO) {
+                appLocalDao.getPreferences()?.hasCompletedOnboarding == true
+            }
+            if (user == null) {
+                onResult(null, hasCompletedOnboarding)
+            } else {
+                val verificationStatus = if (user.role.equals(Role.TEKNISI, ignoreCase = true)) {
+                    withContext(Dispatchers.IO) {
+                        runCatching { serviceOrderRepository.resolveTechnicianVerificationStatus(user.id).first }
+                            .getOrNull()
+                    }
+                } else {
+                    null
+                }
+                onResult(computePostAuthRoute(user.role, verificationStatus), hasCompletedOnboarding)
+            }
+        }
+    }
+
+    fun resolvePostAuthRoute(user: User, onRoute: (String) -> Unit) {
+        viewModelScope.launch {
+            val verificationStatus = if (user.role.equals(Role.TEKNISI, ignoreCase = true)) {
+                withContext(Dispatchers.IO) {
+                    runCatching { serviceOrderRepository.resolveTechnicianVerificationStatus(user.id).first }
+                        .getOrNull()
+                }
+            } else {
+                null
+            }
+            onRoute(computePostAuthRoute(user.role, verificationStatus))
+        }
+    }
+
+    fun refreshCurrentUserRoute(onRoute: (String?) -> Unit) {
+        viewModelScope.launch {
+            val user = authRepository.getCurrentUser().getOrNull()
+            if (user == null) {
+                onRoute(null)
+            } else {
+                val verificationStatus = if (user.role.equals(Role.TEKNISI, ignoreCase = true)) {
+                    withContext(Dispatchers.IO) {
+                        runCatching { serviceOrderRepository.resolveTechnicianVerificationStatus(user.id).first }
+                            .getOrNull()
+                    }
+                } else {
+                    null
+                }
+                onRoute(computePostAuthRoute(user.role, verificationStatus))
+            }
+        }
+    }
+
+    fun logout(onLoggedOut: () -> Unit) {
+        viewModelScope.launch {
+            authRepository.signOut()
+            _state.update { AuthViewState() }
+            onLoggedOut()
         }
     }
 

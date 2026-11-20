@@ -49,7 +49,7 @@ class ServiceRequestPayloadTest {
         assertEquals("[Samsung A54 | Urgensi: Mendesak] Layar retak", dto.description)
         assertEquals(450_000L, dto.estimatedMin)
         assertEquals(900_000L, dto.estimatedMax)
-        assertEquals(ServiceStatus.NEGOTIATING, dto.status)
+        assertEquals(ServiceStatus.PENDING, dto.status)
     }
 
     @Test
@@ -76,7 +76,7 @@ class ServiceRequestPayloadTest {
         assertEquals("Keyboard mati sebagian", dto.description)
         assertEquals(200_000L, dto.estimatedMin)
         assertEquals(400_000L, dto.estimatedMax)
-        assertEquals(ServiceStatus.NEGOTIATING, dto.status)
+        assertEquals(ServiceStatus.PENDING, dto.status)
     }
 
     @Test
@@ -95,7 +95,7 @@ class ServiceRequestPayloadTest {
         assertEquals("Permintaan servis HP", dto.description)
         assertNull(dto.estimatedMin)
         assertNull(dto.estimatedMax)
-        assertEquals(ServiceStatus.NEGOTIATING, dto.status)
+        assertEquals(ServiceStatus.PENDING, dto.status)
     }
 
     @Test
