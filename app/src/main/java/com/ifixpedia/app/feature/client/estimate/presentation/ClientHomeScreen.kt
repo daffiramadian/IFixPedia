@@ -121,11 +121,12 @@ fun ClientHomeScreen(
     viewModel: EstimateViewModel,
     onStartEstimate: (String) -> Unit,
     onOpenEstimationResult: (Estimation) -> Unit,
-    onLoggedOut: () -> Unit
+    onLoggedOut: () -> Unit,
+    initialSelectedTab: Int = 0
 ) {
     ClientSystemBars()
     val state by viewModel.state.collectAsState()
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember { mutableIntStateOf(initialSelectedTab.coerceIn(0, 2)) }
     var isEditingProfile by remember { mutableStateOf(false) }
     var showHelpDialog by remember { mutableStateOf(false) }
     var showTermsDialog by remember { mutableStateOf(false) }
@@ -133,6 +134,10 @@ fun ClientHomeScreen(
 
     LaunchedEffect(Unit) {
         viewModel.loadHomeData()
+    }
+
+    LaunchedEffect(initialSelectedTab) {
+        selectedTab = initialSelectedTab.coerceIn(0, 2)
     }
 
     val fullName = state.currentUser?.fullName?.takeIf { it.isNotBlank() } ?: "Klien"

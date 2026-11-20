@@ -25,14 +25,3 @@ object ServiceStatus {
     const val IN_PROGRESS = "in_progress"
     const val COMPLETED = "completed"
 }
-
-object MessageType {
-    const val TEXT = "text"
-    const val PRICE_PROPOSAL = "price_offer"
-}
-
-object OfferStatus {
-    const val PENDING = "pending"
-    const val ACCEPTED = "accepted"
-    const val REJECTED = "rejected"
-}

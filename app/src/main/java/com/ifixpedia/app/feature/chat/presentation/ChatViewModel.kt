@@ -3,9 +3,13 @@ package com.ifixpedia.app.feature.chat.presentation
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.navigation.toRoute
 import com.ifixpedia.app.feature.chat.domain.models.Message
 import com.ifixpedia.app.feature.chat.domain.repository.ChatRepository
+import com.ifixpedia.app.feature.chat.navigation.RoomChatDestination
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,16 +17,26 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Date
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 @HiltViewModel
 class ChatViewModel @Inject constructor(
     private val chatRepository: ChatRepository,
+    private val supabase: SupabaseClient,
     savedStateHandle: SavedStateHandle
 ): ViewModel() {
-    // Get chatId from nav arg
-    private val chatId: String = savedStateHandle["chatId"] ?: "6bd77c74-756a-43f9-a74e-6e19eaaf3d5d" // TODO: USE ID CHAT FORM SERVICE_REQ
-    private val currentUserId: String = "e89a98a4-498e-424d-9ca4-2e8b57b49a72" // TODO: USE ID USER FORM AUTENTICATION
+    private val chatId: String = runCatching {
+        savedStateHandle.toRoute<RoomChatDestination>().chatId
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+        ?: savedStateHandle.get<String>("chatId")?.takeIf { it.isNotBlank() }
+        .orEmpty()
+
+    private val currentUserId: String
+        get() = supabase.auth.currentUserOrNull()?.id.orEmpty()
+
+    private val isSendingMessage = AtomicBoolean(false)
+    private val isUpdatingProposal = AtomicBoolean(false)
 
     private val _uiState = MutableStateFlow(
         ChatViewState(
@@ -33,8 +47,12 @@ class ChatViewModel @Inject constructor(
     val uiState: StateFlow<ChatViewState> = _uiState.asStateFlow()
 
     init {
-        loadRoomInfo()
-        observeMessages()
+        if (chatId.isBlank()) {
+            _uiState.update { it.copy(errorMessage = "ID ruang chat tidak valid.") }
+        } else {
+            loadRoomInfo()
+            observeMessages()
+        }
     }
 
     fun onMessageInputChange(value: String) {
@@ -67,10 +85,17 @@ class ChatViewModel @Inject constructor(
     }
 
     private fun loadRoomInfo() {
+        val uid = currentUserId
+        if (uid.isBlank()) {
+            _uiState.update {
+                it.copy(errorMessage = "Sesi pengguna tidak ditemukan. Silakan masuk terlebih dahulu.")
+            }
+            return
+        }
         viewModelScope.launch {
             try {
-                val info = chatRepository.getChatRoomInfo(chatId, currentUserId)
-                _uiState.update { it.copy(roomInfo = info) }
+                val info = chatRepository.getChatRoomInfo(chatId, uid)
+                _uiState.update { it.copy(roomInfo = info, currentUserId = uid) }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(errorMessage = "Gagal memuat info obrolan: ${e.message}")
@@ -80,28 +105,103 @@ class ChatViewModel @Inject constructor(
     }
 
     fun sendMessage() {
+        if (chatId.isBlank()) return
+        val uid = currentUserId
+        if (uid.isBlank()) {
+            _uiState.update {
+                it.copy(errorMessage = "Sesi pengguna tidak ditemukan. Silakan masuk terlebih dahulu.")
+            }
+            return
+        }
         val input = _uiState.value.messageInput.trim()
         if (input.isBlank()) return
+        if (!isSendingMessage.compareAndSet(false, true)) return
 
-        val messageObj = Message (
-            senderId = currentUserId,
+        val messageObj = Message(
+            senderId = uid,
             body = input,
             createdAt = Date()
         )
 
-        _uiState.update { it.copy(messageInput = "") }
+        _uiState.update { it.copy(messageInput = "", currentUserId = uid) }
 
         viewModelScope.launch {
             try {
                 chatRepository.sendMessage(
                     chatId = chatId,
-                    senderId = currentUserId,
+                    senderId = uid,
                     message = messageObj,
                 )
             } catch (e: Exception) {
                 _uiState.update {
-                    it.copy(errorMessage = "Gagal mengirim pesan ${e.message}")
+                    it.copy(
+                        messageInput = it.messageInput.ifBlank { input },
+                        errorMessage = "Gagal mengirim pesan: ${e.message}"
+                    )
                 }
+            } finally {
+                isSendingMessage.set(false)
+            }
+        }
+    }
+
+    fun onApproveProposal(messageId: String) {
+        if (chatId.isBlank() || messageId.isBlank()) return
+        val uid = currentUserId
+        if (uid.isBlank()) {
+            _uiState.update {
+                it.copy(errorMessage = "Sesi pengguna tidak ditemukan. Silakan masuk terlebih dahulu.")
+            }
+            return
+        }
+
+        val approvedPrice = _uiState.value.messages
+            .find { it.id == messageId }
+            ?.offerPrice
+        if (approvedPrice == null || approvedPrice <= 0L) {
+            _uiState.update { it.copy(errorMessage = "Nominal pengajuan harga tidak valid") }
+            return
+        }
+        if (!isUpdatingProposal.compareAndSet(false, true)) return
+
+        viewModelScope.launch {
+            try {
+                chatRepository.updateProposalStatus(
+                    chatId = chatId,
+                    messageId = messageId,
+                    isAccepted = true,
+                    approvedPrice = approvedPrice
+                )
+            } catch (e: Exception) {
+                _uiState.update { it.copy(errorMessage = e.message ?: "Gagal menyetujui harga") }
+            } finally {
+                isUpdatingProposal.set(false)
+            }
+        }
+    }
+
+    fun onNegotiateProposal(messageId: String) {
+        if (chatId.isBlank() || messageId.isBlank()) return
+        val uid = currentUserId
+        if (uid.isBlank()) {
+            _uiState.update {
+                it.copy(errorMessage = "Sesi pengguna tidak ditemukan. Silakan masuk terlebih dahulu.")
+            }
+            return
+        }
+        if (!isUpdatingProposal.compareAndSet(false, true)) return
+
+        viewModelScope.launch {
+            try {
+                chatRepository.updateProposalStatus(
+                    chatId = chatId,
+                    messageId = messageId,
+                    isAccepted = false
+                )
+            } catch (e: Exception) {
+                _uiState.update { it.copy(errorMessage = e.message ?: "Gagal menolak pengajuan harga") }
+            } finally {
+                isUpdatingProposal.set(false)
             }
         }
     }
