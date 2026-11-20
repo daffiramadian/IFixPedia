@@ -89,6 +89,8 @@ data class TechnicianOwnProfile(
     val experienceLabel: String?,
     val serviceHours: String?,
     val photoPath: String?,
+    val latitude: Double = -7.9525,
+    val longitude: Double = 112.6138,
     val verificationStatus: String,
     val rejectionReason: String?,
     val avgRating: Double,
@@ -452,6 +454,8 @@ fun profileFieldDisplayName(key: String): String = when (key) {
     "bio" -> "Deskripsi profesional"
     "specialization" -> "Spesialisasi"
     "address" -> "Alamat bengkel"
+    "latitude" -> "Latitude bengkel"
+    "longitude" -> "Longitude bengkel"
     "experience_label" -> "Pengalaman"
     "service_hours" -> "Jam layanan"
     else -> key
@@ -470,7 +474,9 @@ fun buildProfileChangeDiff(
     specialization: String,
     address: String,
     experienceLabel: String,
-    serviceHours: String
+    serviceHours: String,
+    latitude: Double,
+    longitude: Double
 ): ProfileChangeDiff {
     val candidates = listOf(
         Triple("shop_name", current.shopName.trim(), shopName.trim()),
@@ -478,7 +484,9 @@ fun buildProfileChangeDiff(
         Triple("specialization", current.specialization.trim(), specialization.trim()),
         Triple("address", current.address.orEmpty().trim(), address.trim()),
         Triple("experience_label", current.experienceLabel.orEmpty().trim(), experienceLabel.trim()),
-        Triple("service_hours", current.serviceHours.orEmpty().trim(), serviceHours.trim())
+        Triple("service_hours", current.serviceHours.orEmpty().trim(), serviceHours.trim()),
+        Triple("latitude", current.latitude.toString(), latitude.toString()),
+        Triple("longitude", current.longitude.toString(), longitude.toString())
     )
     val oldMap = linkedMapOf<String, String>()
     val newMap = linkedMapOf<String, String>()
@@ -503,7 +511,9 @@ fun validateProfileChangeDiff(
     specialization: String,
     address: String,
     experienceLabel: String,
-    serviceHours: String
+    serviceHours: String,
+    latitude: Double,
+    longitude: Double
 ): String? {
     if (shopName.trim().length < 3) return "Nama bengkel minimal 3 karakter."
     if (bio.trim().length < 10) return "Deskripsi profesional minimal 10 karakter."
@@ -511,6 +521,8 @@ fun validateProfileChangeDiff(
     if (address.trim().length < 8) return "Alamat bengkel minimal 8 karakter."
     if (experienceLabel.trim().isBlank()) return "Pengalaman wajib diisi."
     if (serviceHours.trim().isBlank()) return "Jam layanan wajib diisi."
+    if (!latitude.isFinite() || latitude !in -90.0..90.0) return "Latitude lokasi bengkel tidak valid."
+    if (!longitude.isFinite() || longitude !in -180.0..180.0) return "Longitude lokasi bengkel tidak valid."
     if (diff.newValues.isEmpty()) return "Belum ada perubahan data dibanding profil saat ini."
     return null
 }

@@ -75,7 +75,9 @@ class PlatformModerationAndMeetingTest {
             specialization = current.specialization,
             address = current.address.orEmpty(),
             experienceLabel = current.experienceLabel.orEmpty(),
-            serviceHours = current.serviceHours.orEmpty()
+            serviceHours = current.serviceHours.orEmpty(),
+            latitude = current.latitude,
+            longitude = current.longitude
         )
         assertTrue(emptyDiff.newValues.isEmpty())
         assertNotNull(
@@ -86,7 +88,9 @@ class PlatformModerationAndMeetingTest {
                 specialization = current.specialization,
                 address = current.address.orEmpty(),
                 experienceLabel = current.experienceLabel.orEmpty(),
-                serviceHours = current.serviceHours.orEmpty()
+                serviceHours = current.serviceHours.orEmpty(),
+                latitude = current.latitude,
+                longitude = current.longitude
             )
         )
 
@@ -97,7 +101,9 @@ class PlatformModerationAndMeetingTest {
             specialization = current.specialization,
             address = current.address.orEmpty(),
             experienceLabel = current.experienceLabel.orEmpty(),
-            serviceHours = "Senin–Minggu · 08.00–20.00 WIB"
+            serviceHours = "Senin–Minggu · 08.00–20.00 WIB",
+            latitude = current.latitude,
+            longitude = current.longitude
         )
         assertEquals(mapOf("service_hours" to "Senin–Sabtu · 09.00–18.00 WIB"), hoursDiff.oldValues)
         assertEquals(mapOf("service_hours" to "Senin–Minggu · 08.00–20.00 WIB"), hoursDiff.newValues)
@@ -109,7 +115,9 @@ class PlatformModerationAndMeetingTest {
                 specialization = current.specialization,
                 address = current.address.orEmpty(),
                 experienceLabel = current.experienceLabel.orEmpty(),
-                serviceHours = "Senin–Minggu · 08.00–20.00 WIB"
+                serviceHours = "Senin–Minggu · 08.00–20.00 WIB",
+                latitude = current.latitude,
+                longitude = current.longitude
             )
         )
 

@@ -3,17 +3,22 @@ package com.ifixpedia.app.feature.map.presentation
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
+import android.os.Build
 import android.os.Looper
+import android.view.MotionEvent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +38,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Place
@@ -219,7 +225,12 @@ fun ClientTechnicianMapScreen(
     var hasManualSearchLocation by rememberSaveable { mutableStateOf(false) }
     var hasInitializedSearchLocation by rememberSaveable { mutableStateOf(false) }
     var isSelectingSearchArea by rememberSaveable { mutableStateOf(false) }
+    var pendingSearchLocation by rememberSaveable(stateSaver = MapPointSaver) {
+        mutableStateOf(clientLocation)
+    }
+    var pendingRadiusKm by rememberSaveable { mutableIntStateOf(radiusKm) }
     var cameraRequestId by remember { mutableIntStateOf(0) }
+    var pickerCameraRequestId by remember { mutableIntStateOf(0) }
     var routePreview by remember { mutableStateOf<RoutePreview?>(null) }
     var routeError by remember { mutableStateOf<String?>(null) }
     var isLoadingRoute by remember { mutableStateOf(false) }
@@ -258,7 +269,7 @@ fun ClientTechnicianMapScreen(
             !hasDeviceLocation && !hasManualSearchLocation && allTechnicians.isNotEmpty()
         ) {
             clientLocation = allTechnicians.first().point()
-            clientLocationLabel = "Area sekitar mitra aktif"
+            clientLocationLabel = "Pilih titik di peta"
             hasInitializedSearchLocation = true
             cameraRequestId++
         } else if (!mapState.isLoading && !hasInitializedSearchLocation && allTechnicians.isEmpty()) {
@@ -275,13 +286,18 @@ fun ClientTechnicianMapScreen(
             scope.launch {
                 val location = requestDeviceLocation(context)
                 if (location != null) {
-                    clientLocation = MapPoint(location.latitude, location.longitude)
-                    clientLocationLabel = "Lokasi saya"
-                    hasDeviceLocation = true
-                    hasManualSearchLocation = false
-                    isSelectingSearchArea = false
-                    routePreview = null
-                    cameraRequestId++
+                    val point = MapPoint(location.latitude, location.longitude)
+                    if (isSelectingSearchArea) {
+                        pendingSearchLocation = point
+                        pickerCameraRequestId++
+                    } else {
+                        clientLocation = point
+                        clientLocationLabel = "Lokasi saya"
+                        hasDeviceLocation = true
+                        hasManualSearchLocation = false
+                        routePreview = null
+                        cameraRequestId++
+                    }
                 } else {
                     snackbarHostState.showSnackbar("Lokasi perangkat belum tersedia. Geser peta untuk memilih area.")
                 }
@@ -294,6 +310,58 @@ fun ClientTechnicianMapScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        if (isSelectingSearchArea) {
+            BackHandler {
+                pendingSearchLocation = clientLocation
+                pendingRadiusKm = radiusKm
+                isSelectingSearchArea = false
+            }
+            ClientMapLocationPicker(
+                initialCenter = clientLocation,
+                selectedPoint = pendingSearchLocation,
+                radiusKm = pendingRadiusKm,
+                categoryLabel = selectedCategory,
+                technicians = allTechnicians.filter { it.categories.isEmpty() || selectedCategory in it.categories },
+                cameraRequestId = pickerCameraRequestId,
+                onPointChanged = { pendingSearchLocation = it },
+                onRadiusChanged = { pendingRadiusKm = it },
+                onBack = {
+                    pendingSearchLocation = clientLocation
+                    pendingRadiusKm = radiusKm
+                    isSelectingSearchArea = false
+                },
+                onLocateMe = {
+                    val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    if (hasFine || hasCoarse) {
+                        scope.launch {
+                            val location = requestDeviceLocation(context)
+                            if (location != null) {
+                                pendingSearchLocation = MapPoint(location.latitude, location.longitude)
+                                pickerCameraRequestId++
+                            } else {
+                                snackbarHostState.showSnackbar("Lokasi perangkat belum tersedia.")
+                            }
+                        }
+                    } else {
+                        locationPermissionLauncher.launch(
+                            arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+                        )
+                    }
+                },
+                onUsePoint = { point, label, selectedRadius ->
+                    clientLocation = point
+                    radiusKm = selectedRadius
+                    clientLocationLabel = label
+                    hasManualSearchLocation = true
+                    hasDeviceLocation = false
+                    isSelectingSearchArea = false
+                    routePreview = null
+                    routeError = null
+                    scope.launch { snackbarHostState.showSnackbar("Titik pencarian diperbarui.") }
+                }
+            )
+        } else {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -323,15 +391,11 @@ fun ClientTechnicianMapScreen(
                     .clip(RoundedCornerShape(10.dp))
                     .background(SurfaceWhite, RoundedCornerShape(10.dp))
                     .border(1.dp, BorderColor, RoundedCornerShape(10.dp))
-                    .clickable(enabled = !isSelectingSearchArea) {
+                    .clickable {
+                        pendingSearchLocation = clientLocation
+                        pendingRadiusKm = radiusKm
+                        pickerCameraRequestId = 0
                         isSelectingSearchArea = true
-                        hasDeviceLocation = false
-                        hasManualSearchLocation = false
-                        routePreview = null
-                        routeError = null
-                        scope.launch {
-                            snackbarHostState.showSnackbar("Geser peta untuk memilih titik, lalu tekan Gunakan titik ini.")
-                        }
                     }
                     .padding(horizontal = 13.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -419,15 +483,7 @@ fun ClientTechnicianMapScreen(
                     route = routePreview?.points.orEmpty(),
                     cameraRequest = if (cameraRequestId > 0) CameraRequest(cameraRequestId, clientLocation) else null,
                     showZoomControls = true,
-                    selectableCenter = isSelectingSearchArea,
-                    onCenterSettled = { point ->
-                        if (isSelectingSearchArea) {
-                            clientLocation = point
-                            clientLocationLabel = "Titik pilihan di peta"
-                            routePreview = null
-                            routeError = null
-                        }
-                    },
+                    prioritizeTouchGestures = true,
                     onTechnicianSelected = { id ->
                         selectedTechnicianId = id
                         routePreview = null
@@ -467,33 +523,6 @@ fun ClientTechnicianMapScreen(
                         .background(SurfaceWhite)
                 ) {
                     Icon(Icons.Outlined.MyLocation, contentDescription = "Gunakan lokasi saya", tint = BrandNavy)
-                }
-            }
-
-            if (isSelectingSearchArea) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "Geser peta sampai pin berada di lokasi yang ingin dijadikan titik pencarian.",
-                    color = TextMuted,
-                    fontFamily = InterFontFamily,
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp
-                )
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        isSelectingSearchArea = false
-                        hasManualSearchLocation = true
-                        hasDeviceLocation = false
-                        clientLocationLabel = "Titik pilihan di peta"
-                        routePreview = null
-                        routeError = null
-                        scope.launch { snackbarHostState.showSnackbar("Titik pencarian diperbarui.") }
-                    },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Gunakan titik ini")
                 }
             }
 
@@ -591,6 +620,7 @@ fun ClientTechnicianMapScreen(
 
             ClientMapBottomBar(onSelect = onNavigateHomeTab)
         }
+        }
 
         SnackbarHost(
             hostState = snackbarHostState,
@@ -658,6 +688,183 @@ fun ClientTechnicianMapScreen(
                 ) { Text("Batal", color = TextMuted) }
             }
         )
+    }
+}
+
+@Composable
+private fun ClientMapLocationPicker(
+    initialCenter: MapPoint,
+    selectedPoint: MapPoint,
+    radiusKm: Int,
+    categoryLabel: String,
+    technicians: List<MapTechnicianCard>,
+    cameraRequestId: Int,
+    onPointChanged: (MapPoint) -> Unit,
+    onRadiusChanged: (Int) -> Unit,
+    onBack: () -> Unit,
+    onLocateMe: () -> Unit,
+    onUsePoint: (MapPoint, String, Int) -> Unit
+) {
+    val context = LocalContext.current
+    var isResolvingAddress by remember { mutableStateOf(false) }
+    var resolvedAddress by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(selectedPoint.latitude, selectedPoint.longitude) {
+        resolvedAddress = null
+        isResolvingAddress = true
+        delay(700)
+        resolvedAddress = reverseGeocodePoint(context, selectedPoint)
+        isResolvingAddress = false
+    }
+
+    val techniciansInRadius = remember(selectedPoint, radiusKm, technicians) {
+        technicians.count { distanceKm(selectedPoint, it.point()) <= radiusKm }
+    }
+    val cameraRequest = remember(cameraRequestId, selectedPoint) {
+        if (cameraRequestId > 0) CameraRequest(cameraRequestId, selectedPoint) else null
+    }
+    val locationLabel = when {
+        isResolvingAddress -> "Mencari alamat…"
+        !resolvedAddress.isNullOrBlank() -> resolvedAddress!!
+        else -> "Titik peta"
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(BackgroundLight)) {
+        MapLibreSurface(
+            modifier = Modifier.fillMaxSize(),
+            initialCenter = initialCenter,
+            technicians = technicians,
+            selectedTechnicianId = null,
+            clientLocation = null,
+            route = emptyList(),
+            cameraRequest = cameraRequest,
+            showZoomControls = true,
+            zoomControlsOnBottom = true,
+            selectableCenter = true,
+            prioritizeTouchGestures = true,
+            onCenterSettled = onPointChanged
+        )
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = SurfaceWhite,
+                shadowElevation = 5.dp
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Outlined.ArrowBack, contentDescription = "Kembali", tint = BrandNavy)
+                }
+            }
+            Surface(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(18.dp),
+                color = SurfaceWhite,
+                shadowElevation = 5.dp,
+                border = BorderStroke(1.dp, BorderColor)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(start = 14.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.Place, contentDescription = null, tint = PrimaryOrange, modifier = Modifier.size(22.dp))
+                    Column(modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                        Text(
+                            text = "Titik pencarian",
+                            color = TextMuted,
+                            fontFamily = InterFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = locationLabel,
+                            color = TextDark,
+                            fontFamily = InterFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = onLocateMe, modifier = Modifier.size(46.dp)) {
+                        Icon(Icons.Outlined.MyLocation, contentDescription = "Pusatkan ke lokasi saya", tint = BrandNavy)
+                    }
+                }
+            }
+        }
+
+        Surface(
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+            color = SurfaceWhite,
+            shadowElevation = 12.dp,
+            border = BorderStroke(1.dp, BorderColor)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 14.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 12.dp)
+                        .width(38.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(BorderColor)
+                )
+                Text(
+                    text = "Pilih area teknisi",
+                    color = TextDark,
+                    fontFamily = InterFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "$techniciansInRadius teknisi ${if (categoryLabel == DeviceCategory.HP) "HP" else "laptop"} dalam radius $radiusKm km",
+                    color = TextMuted,
+                    fontFamily = InterFontFamily,
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(1, 2, 5, 10, 20).forEach { radius ->
+                        FilterChip(
+                            selected = radiusKm == radius,
+                            onClick = { onRadiusChanged(radius) },
+                            label = { Text("${radius} km", fontFamily = InterFontFamily, fontSize = 12.sp) },
+                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = PrimaryOrangeLight,
+                                selectedLabelColor = PrimaryOrangeDark
+                            )
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = { onUsePoint(selectedPoint, resolvedAddress ?: "Titik peta", radiusKm) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange)
+                ) {
+                    Text("Gunakan titik ini", fontFamily = InterFontFamily, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
 
@@ -1148,7 +1355,9 @@ internal fun MapLibreSurface(
     route: List<MapPoint>,
     cameraRequest: CameraRequest?,
     showZoomControls: Boolean = false,
+    zoomControlsOnBottom: Boolean = false,
     selectableCenter: Boolean = false,
+    prioritizeTouchGestures: Boolean = false,
     onTechnicianSelected: (String) -> Unit = {},
     onCenterSettled: ((MapPoint) -> Unit)? = null
 ) {
@@ -1161,9 +1370,27 @@ internal fun MapLibreSurface(
     var styleReady by remember { mutableStateOf(false) }
     var loadingTimedOut by remember { mutableStateOf(false) }
 
-    val mapView = remember(context) {
+    val mapView = remember(context, prioritizeTouchGestures) {
         MapLibre.getInstance(context)
-        MapView(context).apply { onCreate(Bundle()) }
+        MapView(context).apply {
+            onCreate(Bundle())
+            if (prioritizeTouchGestures) {
+                setOnTouchListener { view, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN,
+                        MotionEvent.ACTION_MOVE,
+                        MotionEvent.ACTION_POINTER_DOWN -> {
+                            view.parent?.requestDisallowInterceptTouchEvent(true)
+                        }
+                        MotionEvent.ACTION_UP,
+                        MotionEvent.ACTION_CANCEL -> {
+                            view.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                    }
+                    false
+                }
+            }
+        }
     }
 
     LaunchedEffect(styleReady) {
@@ -1268,8 +1495,9 @@ internal fun MapLibreSurface(
         if (showZoomControls) {
             Column(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
+                    .align(if (zoomControlsOnBottom) Alignment.BottomEnd else Alignment.TopEnd)
                     .padding(10.dp)
+                    .then(if (zoomControlsOnBottom) Modifier.padding(bottom = 285.dp) else Modifier)
                     .width(44.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(SurfaceWhite)
@@ -1438,6 +1666,47 @@ private fun distanceKm(first: MapPoint, second: MapPoint): Double {
         cos(Math.toRadians(first.latitude)) * cos(Math.toRadians(second.latitude)) *
         sin(lonDistance / 2).let { it * it }
     return earthRadiusKm * 2 * atan2(sqrt(a), sqrt(1 - a))
+}
+
+@Suppress("DEPRECATION")
+internal suspend fun reverseGeocodePoint(context: Context, point: MapPoint): String? {
+    if (!Geocoder.isPresent()) return null
+    val geocoder = Geocoder(context, java.util.Locale("id", "ID"))
+    return try {
+        withTimeoutOrNull(4_500L) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                suspendCancellableCoroutine { continuation ->
+                    geocoder.getFromLocation(
+                        point.latitude,
+                        point.longitude,
+                        1,
+                        object : Geocoder.GeocodeListener {
+                            override fun onGeocode(addresses: MutableList<android.location.Address>) {
+                                if (continuation.isActive) {
+                                    continuation.resume(addresses.firstOrNull()?.getAddressLine(0)?.takeIf(String::isNotBlank))
+                                }
+                            }
+
+                            override fun onError(errorMessage: String?) {
+                                if (continuation.isActive) continuation.resume(null)
+                            }
+                        }
+                    )
+                }
+            } else {
+                withContext(Dispatchers.IO) {
+                    geocoder.getFromLocation(point.latitude, point.longitude, 1)
+                        ?.firstOrNull()
+                        ?.getAddressLine(0)
+                        ?.takeIf(String::isNotBlank)
+                }
+            }
+        }
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
 }
 
 private fun formatDistance(distanceKm: Double): String = if (distanceKm < 1.0) {
