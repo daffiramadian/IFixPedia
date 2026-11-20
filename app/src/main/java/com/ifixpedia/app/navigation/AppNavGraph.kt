@@ -37,10 +37,10 @@ import com.ifixpedia.app.feature.map.presentation.TechnicianLocationPickerScreen
 import com.ifixpedia.app.feature.client.estimate.presentation.PhotoContactScreen
 import com.ifixpedia.app.feature.client.technician_profile.presentation.TechnicianProfileScreen
 import com.ifixpedia.app.feature.onboarding.presentation.OnboardingScreen
+import com.ifixpedia.app.feature.admin.presentation.AdminMainScreen
 import com.ifixpedia.app.feature.onboarding.presentation.RoleSelectionScreen
 import com.ifixpedia.app.feature.onboarding.presentation.SplashScreen
 import com.ifixpedia.app.feature.onboarding.presentation.WelcomeScreen
-import com.ifixpedia.app.feature.service_order.presentation.AdminPlaceholderScreen
 import com.ifixpedia.app.feature.service_order.presentation.ClientOrdersViewModel
 import com.ifixpedia.app.feature.service_order.presentation.ClientServiceDetailScreen
 import com.ifixpedia.app.feature.technician.presentation.TechnicianMainScreen
@@ -537,13 +537,13 @@ fun AppNavGraph(
         }
 
         composable(route = AppRoutes.ADMIN_GRAPH) {
-            val authViewModel: AuthViewModel = hiltViewModel()
-            AdminPlaceholderScreen(
-                onLogout = {
-                    authViewModel.logout {
-                        navController.navigate(AppRoutes.WELCOME) {
-                            popUpTo(0) { inclusive = true }
-                        }
+            AdminMainScreen(
+                onOpenChat = { chatId ->
+                    navController.navigateToRoomChat(chatId)
+                },
+                onLoggedOut = {
+                    navController.navigate(AppRoutes.WELCOME) {
+                        popUpTo(0) { inclusive = true }
                     }
                 }
             )

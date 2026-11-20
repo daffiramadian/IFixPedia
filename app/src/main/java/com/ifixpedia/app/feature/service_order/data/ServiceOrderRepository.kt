@@ -5,10 +5,12 @@ import com.ifixpedia.app.domain.model.Role
 import com.ifixpedia.app.domain.model.ServiceStatus
 import com.ifixpedia.app.domain.model.VerificationStatus
 import com.ifixpedia.app.feature.chat.data.remote.dto.ChatRoomInfoDto
+import com.ifixpedia.app.feature.service_order.domain.model.AdminTechnicianApplication
 import com.ifixpedia.app.feature.service_order.domain.model.OrderReviewSummary
 import com.ifixpedia.app.feature.service_order.domain.model.ServiceOrder
 import com.ifixpedia.app.feature.service_order.domain.model.TechnicianOwnProfile
 import com.ifixpedia.app.feature.service_order.domain.model.TechnicianRegistrationDraft
+import com.ifixpedia.app.feature.service_order.domain.model.validateAdminVerificationDecision
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
@@ -17,6 +19,8 @@ import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -104,7 +108,14 @@ private data class TechnicianRegistrationRowDto(
     @SerialName("photo_path") val photoPath: String? = null,
     @SerialName("verification_status") val verificationStatus: String? = null,
     @SerialName("rejection_reason") val rejectionReason: String? = null,
-    @SerialName("created_at") val createdAt: String? = null
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("reviewed_at") val reviewedAt: String? = null
+)
+
+@Serializable
+private data class SimpleIdStatusDto(
+    val id: String,
+    val status: String = ""
 )
 
 @Serializable
@@ -398,6 +409,123 @@ class ServiceOrderRepository @Inject constructor(
         }
     }
 
+    suspend fun getAllOrdersForAdmin(): List<ServiceOrder> {
+        requireUserId()
+        val rows = supabase.from("service_requests").select {
+            order("created_at", Order.DESCENDING)
+        }.decodeList<ServiceRequestRowDto>()
+        return enrichOrders(rows)
+    }
+
+    suspend fun getAdminTechnicianApplications(): List<AdminTechnicianApplication> {
+        requireUserId()
+        val rows = supabase.from("technicians").select(
+            columns = Columns.list(
+                "id",
+                "shop_name",
+                "bio",
+                "specialization",
+                "address",
+                "experience_label",
+                "service_hours",
+                "latitude",
+                "longitude",
+                "photo_path",
+                "verification_status",
+                "rejection_reason",
+                "created_at",
+                "reviewed_at"
+            )
+        ) {
+            order("created_at", Order.DESCENDING)
+        }.decodeList<TechnicianRegistrationRowDto>()
+        if (rows.isEmpty()) return emptyList()
+
+        val techIds = rows.map { it.id }.distinct()
+        val profileMap = runCatching {
+            supabase.from("profiles").select {
+                filter { isIn("id", techIds) }
+            }.decodeList<ProfileDto>().associateBy { it.id }
+        }.getOrDefault(emptyMap())
+
+        val privateMap = runCatching {
+            supabase.from("technician_private").select(
+                columns = Columns.list("id", "ktp_number", "ktp_photo_path", "selfie_path")
+            ) {
+                filter { isIn("id", techIds) }
+            }.decodeList<TechnicianPrivateRowDto>().associateBy { it.id }
+        }.getOrDefault(emptyMap())
+
+        return rows.map { row ->
+            val profile = profileMap[row.id]
+            val priv = privateMap[row.id]
+            AdminTechnicianApplication(
+                id = row.id,
+                fullName = profile?.fullName?.ifBlank { row.shopName } ?: row.shopName,
+                email = profile?.email.orEmpty(),
+                phone = profile?.phone.orEmpty(),
+                shopName = row.shopName,
+                bio = row.bio,
+                specialization = row.specialization,
+                address = row.address.orEmpty(),
+                experienceLabel = row.experienceLabel.orEmpty(),
+                serviceHours = row.serviceHours.orEmpty(),
+                latitude = row.latitude,
+                longitude = row.longitude,
+                photoPath = row.photoPath.orEmpty(),
+                ktpNumber = priv?.ktpNumber.orEmpty(),
+                ktpPhotoPath = priv?.ktpPhotoPath.orEmpty(),
+                selfiePath = priv?.selfiePath.orEmpty(),
+                verificationStatus = row.verificationStatus ?: VerificationStatus.PENDING,
+                rejectionReason = row.rejectionReason,
+                createdAt = row.createdAt,
+                reviewedAt = row.reviewedAt
+            )
+        }
+    }
+
+    suspend fun getAdminExtraCounts(): Pair<Int, Int> {
+        requireUserId()
+        val pendingChanges = runCatching {
+            supabase.from("profile_change_requests").select(
+                columns = Columns.list("id", "status")
+            ) {
+                filter { eq("status", "pending") }
+            }.decodeList<SimpleIdStatusDto>().size
+        }.getOrDefault(0)
+
+        val newReports = runCatching {
+            supabase.from("reports").select(
+                columns = Columns.list("id", "status")
+            ) {
+                filter { eq("status", "new") }
+            }.decodeList<SimpleIdStatusDto>().size
+        }.getOrDefault(0)
+
+        return pendingChanges to newReports
+    }
+
+    suspend fun setTechnicianVerificationStatus(
+        technicianId: String,
+        newStatus: String,
+        reason: String? = null
+    ) {
+        require(technicianId.isNotBlank()) { "ID mitra teknisi tidak valid." }
+        val validationError = validateAdminVerificationDecision(newStatus, reason)
+        require(validationError == null) { validationError!! }
+        requireUserId()
+
+        val cleanReason = reason?.trim()?.takeIf { it.isNotBlank() }
+        supabase.postgrest.rpc(
+            function = "set_technician_status",
+            parameters = buildJsonObject {
+                put("p_id", technicianId)
+                put("p_status", newStatus.lowercase(Locale.US))
+                if (cleanReason != null) put("p_reason", cleanReason)
+            }
+        )
+    }
+
     suspend fun cancelOrder(orderId: String, reason: String? = null) {
         updateOrderStatus(
             orderId = orderId,
@@ -495,6 +623,18 @@ class ServiceOrderRepository @Inject constructor(
         }.getOrDefault(emptyMap())
 
         val techIds = rows.map { it.technicianId }.distinct()
+        val missingIds = rows.filter { roomInfoMap[it.id] == null }
+            .flatMap { listOf(it.clientId, it.technicianId) }
+            .distinct()
+        val profileMap = if (missingIds.isNotEmpty()) {
+            runCatching {
+                supabase.from("profiles").select {
+                    filter { isIn("id", missingIds) }
+                }.decodeList<ProfileDto>().associateBy { it.id }
+            }.getOrDefault(emptyMap())
+        } else {
+            emptyMap()
+        }
         val shopMap = runCatching {
             supabase.from("technicians").select(
                 columns = Columns.list("id", "shop_name", "address")
@@ -513,6 +653,12 @@ class ServiceOrderRepository @Inject constructor(
                 ?.trim()
                 ?.takeIf { it.isNotBlank() }
                 .orEmpty()
+            val resolvedClientName = room?.clientName?.takeIf { it.isNotBlank() }
+                ?: profileMap[row.clientId]?.fullName?.takeIf { it.isNotBlank() }
+                ?: "Klien"
+            val resolvedTechnicianName = room?.technicianName?.takeIf { it.isNotBlank() }
+                ?: profileMap[row.technicianId]?.fullName?.takeIf { it.isNotBlank() }
+                ?: "Teknisi"
 
             ServiceOrder(
                 id = row.id,
@@ -520,8 +666,8 @@ class ServiceOrderRepository @Inject constructor(
                     ?: "IFX-${row.id.take(6).uppercase(Locale.US)}",
                 clientId = row.clientId,
                 technicianId = row.technicianId,
-                clientName = room?.clientName.orEmpty().ifBlank { "Klien" },
-                technicianName = room?.technicianName.orEmpty().ifBlank { "Teknisi" },
+                clientName = resolvedClientName,
+                technicianName = resolvedTechnicianName,
                 shopName = shop?.shopName?.takeIf { it.isNotBlank() }
                     ?: fallbackShopName.ifBlank { "Bengkel Mitra" },
                 shopAddress = shop?.address?.takeIf { it.isNotBlank() },

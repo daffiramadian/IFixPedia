@@ -2,6 +2,7 @@ package com.ifixpedia.app.feature.service_order.domain.model
 
 import com.ifixpedia.app.domain.model.DeviceCategory
 import com.ifixpedia.app.domain.model.ServiceStatus
+import com.ifixpedia.app.domain.model.VerificationStatus
 import java.text.NumberFormat
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -243,5 +244,113 @@ fun validateTechnicianOnboardingStep(
             ?: validateStep4()
             ?: if (!agreedDeclaration) "Centang pernyataan kebenaran informasi sebelum mengirim pendaftaran." else null
         else -> "Langkah pendaftaran tidak dikenal."
+    }
+}
+
+/** Data pengajuan mitra teknisi untuk layar verifikasi admin. */
+data class AdminTechnicianApplication(
+    val id: String,
+    val referenceCode: String = "REG-${id.take(6).uppercase(Locale.US)}",
+    val fullName: String = "",
+    val email: String = "",
+    val phone: String = "",
+    val shopName: String = "",
+    val bio: String = "",
+    val specialization: String = "",
+    val address: String = "",
+    val experienceLabel: String = "",
+    val serviceHours: String = "",
+    val latitude: Double = -7.9525,
+    val longitude: Double = 112.6138,
+    val photoPath: String = "",
+    val ktpNumber: String = "",
+    val ktpPhotoPath: String = "",
+    val selfiePath: String = "",
+    val verificationStatus: String = VerificationStatus.PENDING,
+    val rejectionReason: String? = null,
+    val createdAt: String? = null,
+    val reviewedAt: String? = null
+)
+
+data class AdminDashboardCounts(
+    val pendingTechniciansCount: Int = 0,
+    val pendingProfileChangesCount: Int = 0,
+    val activeServicesCount: Int = 0,
+    val newReportsCount: Int = 0
+)
+
+fun verificationStatusLabel(status: String): String = when (status.lowercase(Locale.US)) {
+    VerificationStatus.PENDING -> "Menunggu"
+    VerificationStatus.NEEDS_REVISION -> "Perlu Perbaikan"
+    VerificationStatus.ACTIVE -> "Disetujui"
+    VerificationStatus.REJECTED -> "Ditolak"
+    else -> status
+}
+
+/** Validasi keputusan verifikasi mitra oleh admin; alasan wajib saat minta perbaikan atau tolak. */
+fun validateAdminVerificationDecision(newStatus: String, reason: String?): String? {
+    val normalized = newStatus.trim().lowercase(Locale.US)
+    if (normalized !in setOf(VerificationStatus.ACTIVE, VerificationStatus.NEEDS_REVISION, VerificationStatus.REJECTED)) {
+        return "Status keputusan verifikasi tidak valid."
+    }
+    val cleanReason = reason?.trim().orEmpty()
+    if (normalized == VerificationStatus.NEEDS_REVISION && cleanReason.length < 5) {
+        return "Alasan permintaan perbaikan wajib diisi (minimal 5 karakter)."
+    }
+    if (normalized == VerificationStatus.REJECTED && cleanReason.length < 5) {
+        return "Alasan penolakan pendaftaran wajib diisi (minimal 5 karakter)."
+    }
+    return null
+}
+
+fun filterAdminTechnicians(
+    items: List<AdminTechnicianApplication>,
+    statusFilter: String?,
+    query: String
+): List<AdminTechnicianApplication> {
+    val cleanStatus = statusFilter?.trim().orEmpty()
+    val cleanQuery = query.trim()
+    return items.filter { item ->
+        val matchesStatus = cleanStatus.isBlank() ||
+            cleanStatus.equals("ALL", ignoreCase = true) ||
+            item.verificationStatus.equals(cleanStatus, ignoreCase = true)
+        if (!matchesStatus) return@filter false
+        if (cleanQuery.isBlank()) return@filter true
+        listOf(
+            item.fullName,
+            item.shopName,
+            item.specialization,
+            item.address,
+            item.referenceCode,
+            item.email
+        ).any { field -> field.contains(cleanQuery, ignoreCase = true) }
+    }
+}
+
+fun filterAdminOrders(
+    orders: List<ServiceOrder>,
+    filterKey: String,
+    query: String
+): List<ServiceOrder> {
+    val key = filterKey.trim().uppercase(Locale.US)
+    val cleanQuery = query.trim()
+    return orders.filter { order ->
+        val matchesFilter = when (key) {
+            "WAITING" -> order.status == ServiceStatus.PENDING
+            "ACTIVE" -> order.filterGroup == OrderFilterGroup.ACTIVE
+            "COMPLETED" -> order.status == ServiceStatus.COMPLETED
+            "CANCELLED" -> order.status == ServiceStatus.CANCELLED || order.status == ServiceStatus.REJECTED
+            else -> true
+        }
+        if (!matchesFilter) return@filter false
+        if (cleanQuery.isBlank()) return@filter true
+        listOf(
+            order.orderCode,
+            order.clientName,
+            order.technicianName,
+            order.shopName,
+            order.description,
+            order.categoryLabel
+        ).any { field -> field.contains(cleanQuery, ignoreCase = true) }
     }
 }
