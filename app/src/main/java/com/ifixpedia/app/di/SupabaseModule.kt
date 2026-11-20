@@ -28,6 +28,8 @@ object SupabaseClientProvider {
             install(Postgrest)
             install(Auth) {
                 flowType = FlowType.PKCE
+                scheme = "com.ifixpedia.app"
+                host = "login-callback"
             }
             install(Storage)
             install(Realtime)

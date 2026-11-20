@@ -1,5 +1,6 @@
-package com.ifixpedia.app.feature.chat.data.repository;
+package com.ifixpedia.app.feature.chat.data.repository
 
+import com.ifixpedia.app.domain.model.ServiceStatus
 import com.ifixpedia.app.feature.chat.data.remote.ChatRemoteDataSource
 import com.ifixpedia.app.feature.chat.data.remote.dto.toDomain
 import com.ifixpedia.app.feature.chat.data.remote.dto.toDto
@@ -7,7 +8,7 @@ import com.ifixpedia.app.feature.chat.domain.models.ChatRoomInfo
 import com.ifixpedia.app.feature.chat.domain.models.Message
 import com.ifixpedia.app.feature.chat.domain.models.MessageType
 import com.ifixpedia.app.feature.chat.domain.models.OfferStatus
-import com.ifixpedia.app.feature.chat.domain.repository.ChatRepository;
+import com.ifixpedia.app.feature.chat.domain.repository.ChatRepository
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
@@ -30,9 +31,14 @@ class ChatRepositoryImpl @Inject constructor(
         senderId: String,
         message: Message
     ) {
+        require(chatId.isNotBlank()) { "ID ruang chat tidak valid." }
+        val resolvedSenderId = supabase.auth.currentUserOrNull()?.id?.takeIf { it.isNotBlank() }
+            ?: senderId.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Sesi pengguna tidak ditemukan. Silakan masuk terlebih dahulu.")
+
         val dto = message.toDto(
             chatId = chatId,
-            senderId = senderId
+            senderId = resolvedSenderId
         )
         remoteDataSource.sendMessage(dto)
     }
@@ -47,11 +53,9 @@ class ChatRepositoryImpl @Inject constructor(
         offeredPrice: Long,
         description: String
     ) {
-//        val senderId = supabase.auth.currentUserOrNull()?.id
-//            ?: throw IllegalStateException("Sesi pengguna tidak ditemukan")
-
-        val senderId = supabase.auth.currentUserOrNull()?.id
-            ?: "d0f05796-3aa0-433c-97c6-6f1d88fa6dd4"
+        require(roomId.isNotBlank()) { "ID ruang chat tidak valid." }
+        val senderId = supabase.auth.currentUserOrNull()?.id?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Sesi pengguna tidak ditemukan. Silakan masuk terlebih dahulu.")
 
         val proposalMessage = Message(
             chatId = roomId,
@@ -85,6 +89,17 @@ class ChatRepositoryImpl @Inject constructor(
         isAccepted: Boolean,
         approvedPrice: Long?
     ) {
+        require(chatId.isNotBlank()) { "ID ruang chat tidak valid." }
+        require(messageId.isNotBlank()) { "ID pesan pengajuan tidak valid." }
+        supabase.auth.currentUserOrNull()?.id?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Sesi pengguna tidak ditemukan. Silakan masuk terlebih dahulu.")
+
+        if (isAccepted) {
+            require(approvedPrice != null && approvedPrice > 0L) {
+                "Nominal pengajuan harga tidak valid."
+            }
+        }
+
         val newStatus = if (isAccepted) OfferStatus.ACCEPTED else OfferStatus.REJECTED
 
         supabase.from("chat_messages").update(
@@ -101,7 +116,7 @@ class ChatRepositoryImpl @Inject constructor(
             supabase.from("service_requests").update(
                 {
                     set("final_price", approvedPrice)
-                    set("status", "price_agreed") // ✅ Ubah status dari negotiating ke price_agreed
+                    set("status", ServiceStatus.PRICE_AGREED)
                 }
             ) {
                 filter {

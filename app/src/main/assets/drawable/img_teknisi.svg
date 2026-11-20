@@ -1,0 +1,17 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="100" height="192" viewBox="0 0 100 192" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Teknisi">
+<path id="Celana" d="M24 118H80L75 186H58L51 140L43 186H26L24 118Z" fill="#172554"/>
+<rect id="Sepatu" x="20" y="183" width="26" height="9" rx="4" fill="#29334C"/>
+<rect id="Sepatu_2" x="60" y="183" width="27" height="9" rx="4" fill="#29334C"/>
+<path id="Baju" d="M35 57H67C79 59 87.6667 68.6667 93 86L74 93L70 127H25L24 91L10 85C14.6667 69.6667 23 60.3333 35 57Z" fill="#F97316"/>
+<rect id="Leher" x="42" y="44" width="20" height="22" rx="8" fill="#EAB48C"/>
+<ellipse id="Wajah" cx="51" cy="32.5" rx="22" ry="24.5" fill="#F6CEAC"/>
+<path id="Rambut" d="M27 30V18C27 6 35.3333 0 52 0C66.6667 0 74.3333 6 75 18V33H68L65 17C55 21.6667 45 21 35 15L34 36L27 30Z" fill="#29334C"/>
+<circle id="Mata" cx="44.5" cy="31.5" r="1.5" fill="#29334C"/>
+<circle id="Mata_2" cx="61.5" cy="31.5" r="1.5" fill="#29334C"/>
+<path id="Senyum" d="M48 40C51.3333 45.3333 55 45.3333 59 40" stroke-width="1.5" stroke-linecap="round" stroke="#C2410C"/>
+<path id="Bras" d="M8.9174 83L24.9646 87L20.9528 106L37 109L33.9911 123L7.91445 117C3.23402 114.333 1.89676 110 3.90265 104L8.9174 83Z" fill="#F6CEAC"/>
+<path id="Bras_2" d="M72 87L88.3636 83L98.1818 106C101.818 112.667 100 117.333 92.7273 120L72 123V109L82.9091 107L72 87Z" fill="#F6CEAC"/>
+<rect id="Saku" x="61" y="77" width="15" height="18" rx="3" fill="#C2410C"/>
+</g>
+</svg>
