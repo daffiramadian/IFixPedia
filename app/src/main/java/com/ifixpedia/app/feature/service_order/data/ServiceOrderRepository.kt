@@ -626,27 +626,30 @@ class ServiceOrderRepository @Inject constructor(
         )
     }
 
-    suspend fun getLatestMeetingOffer(serviceRequestId: String): MeetingOffer? {
-        if (serviceRequestId.isBlank()) return null
+    suspend fun getMeetingOffersForOrder(serviceRequestId: String): List<MeetingOffer> {
+        if (serviceRequestId.isBlank()) return emptyList()
         requireUserId()
-        val row = supabase.from("meeting_offers").select {
+        return supabase.from("meeting_offers").select {
             filter { eq("service_request_id", serviceRequestId) }
-            order("created_at", Order.DESCENDING)
-            limit(1)
-        }.decodeSingleOrNull<MeetingOfferRowDto>() ?: return null
-        return MeetingOffer(
-            id = row.id,
-            serviceRequestId = row.serviceRequestId,
-            proposedBy = row.proposedBy,
-            meetingDate = row.meetingDate,
-            meetingTime = row.meetingTime,
-            locationText = row.locationText,
-            note = row.note,
-            status = row.status,
-            respondedAt = row.respondedAt,
-            createdAt = row.createdAt
-        )
+            order("created_at", Order.ASCENDING)
+        }.decodeList<MeetingOfferRowDto>().map { row ->
+            MeetingOffer(
+                id = row.id,
+                serviceRequestId = row.serviceRequestId,
+                proposedBy = row.proposedBy,
+                meetingDate = row.meetingDate,
+                meetingTime = row.meetingTime,
+                locationText = row.locationText,
+                note = row.note,
+                status = row.status,
+                respondedAt = row.respondedAt,
+                createdAt = row.createdAt
+            )
+        }
     }
+
+    suspend fun getLatestMeetingOffer(serviceRequestId: String): MeetingOffer? =
+        getMeetingOffersForOrder(serviceRequestId).lastOrNull()
 
     suspend fun createMeetingOffer(
         serviceRequestId: String,

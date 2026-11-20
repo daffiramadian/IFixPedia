@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -65,6 +66,8 @@ fun ChatInputBoxTechnician(
     onSendClick: () -> Unit,
     onPriceProposalClick: () -> Unit,
     enabled: Boolean,
+    onMeetingProposalClick: () -> Unit = {},
+    meetingProposalEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -74,7 +77,9 @@ fun ChatInputBoxTechnician(
         verticalAlignment = Alignment.Bottom
     ) {
         MakePriceProposal(onClick = onPriceProposalClick, enabled = enabled)
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(4.dp))
+        MakeMeetingProposal(onClick = onMeetingProposalClick, enabled = meetingProposalEnabled)
+        Spacer(modifier = Modifier.width(6.dp))
         InputBox(
             value = value,
             onValueChange = onValueChange,
@@ -172,6 +177,28 @@ private fun MakePriceProposal(
             .alpha(if (enabled) 1f else 0.4f)
     ) {
         PriceOfferIcon()
+    }
+}
+
+@Composable
+private fun MakeMeetingProposal(
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(8.dp)
+            .alpha(if (enabled) 1f else 0.4f)
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Event,
+            contentDescription = "Usulkan jadwal pertemuan",
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp)
+        )
     }
 }
 

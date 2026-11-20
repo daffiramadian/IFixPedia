@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,20 +25,31 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -54,12 +67,19 @@ import com.ifixpedia.app.feature.service_order.domain.model.AppNotificationItem
 import com.ifixpedia.app.feature.service_order.domain.model.MeetingOffer
 import com.ifixpedia.app.feature.service_order.domain.model.ServiceOrder
 import com.ifixpedia.app.feature.service_order.domain.model.formatCompactRupiah
+import com.ifixpedia.app.feature.service_order.domain.model.formatMeetingDateUtcMillis
+import com.ifixpedia.app.feature.service_order.domain.model.formatMeetingTime24h
 import com.ifixpedia.app.feature.service_order.domain.model.formatOrderTimestamp
-import com.ifixpedia.app.feature.service_order.domain.model.meetingOfferStatusLabel
+import com.ifixpedia.app.feature.service_order.domain.model.isSelectableMeetingDateUtcMillis
+import com.ifixpedia.app.feature.service_order.domain.model.meetingOfferBadgeLabel
 import com.ifixpedia.app.feature.service_order.domain.model.serviceStatusLabel
+import com.ifixpedia.app.feature.service_order.domain.model.todayStartUtcMillis
 import com.ifixpedia.app.feature.service_order.domain.model.validateMeetingOfferInput
 import com.ifixpedia.app.feature.service_order.domain.model.validateReportSubmission
 import com.ifixpedia.app.ui.theme.TextDark
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import java.util.Locale
 import com.ifixpedia.app.ui.theme.AppThemeState
 import com.ifixpedia.app.ui.theme.BorderColor
@@ -366,22 +386,37 @@ internal fun ServiceProgressTimelineCard(
 }
 
 @Composable
+private fun MeetingOfferStatusBadge(status: String) {
+    val dark = AppThemeState.isDarkMode
+    val (bg, fg) = when (status.lowercase(Locale.US)) {
+        "accepted" -> (if (dark) Color(0xFF143322) else Color(0xFFF0FDF4)) to (if (dark) Color(0xFF4ADE80) else SuccessGreen)
+        "rejected" -> (if (dark) Color(0xFF3B1818) else Color(0xFFFEF2F2)) to (if (dark) Color(0xFFF87171) else ErrorRed)
+        else -> PrimaryOrangeLight to PrimaryOrangeDark
+    }
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(bg)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = meetingOfferBadgeLabel(status),
+            color = fg,
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
 internal fun MeetingOfferSectionCard(
     offer: MeetingOffer?,
-    orderStatus: String,
-    isClient: Boolean,
-    isTechnician: Boolean,
-    isBusy: Boolean,
-    onAcceptOffer: () -> Unit = {},
-    onRejectOffer: () -> Unit = {},
-    onOpenProposeDialog: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val canTechnicianPropose = isTechnician &&
-        orderStatus == ServiceStatus.PRICE_AGREED &&
-        (offer == null || offer.status.equals("rejected", ignoreCase = true))
-
-    if (offer == null && !canTechnicianPropose) return
+    if (offer == null) return
 
     Surface(
         color = SurfaceWhite,
@@ -390,74 +425,170 @@ internal fun MeetingOfferSectionCard(
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Jadwal Pertemuan", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                if (offer != null) {
-                    val dark = AppThemeState.isDarkMode
-                    val (bg, fg) = when (offer.status.lowercase(Locale.US)) {
-                        "accepted" -> (if (dark) Color(0xFF143322) else Color(0xFFF0FDF4)) to (if (dark) Color(0xFF4ADE80) else SuccessGreen)
-                        "rejected" -> (if (dark) Color(0xFF3B1818) else Color(0xFFFEF2F2)) to (if (dark) Color(0xFFF87171) else ErrorRed)
-                        else -> PrimaryOrangeLight to PrimaryOrangeDark
-                    }
-                    Box(modifier = Modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                        Text(meetingOfferStatusLabel(offer.status), color = fg, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                    }
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Jadwal Pertemuan",
+                    color = BrandNavy,
+                    fontFamily = InterFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                MeetingOfferStatusBadge(offer.status)
             }
 
-            if (offer != null) {
-                Text("${offer.meetingDate} · ${offer.meetingTime}", color = TextDark, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Text("Lokasi: ${offer.locationText}", color = TextDark, fontFamily = InterFontFamily, fontSize = 12.sp, lineHeight = 17.sp)
-                offer.note?.takeIf { it.isNotBlank() }?.let { note ->
-                    Text("Catatan: $note", color = TextMuted, fontFamily = InterFontFamily, fontSize = 12.sp)
+            Text("${offer.meetingDate} · ${offer.meetingTime}", color = TextDark, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text("Lokasi: ${offer.locationText}", color = TextDark, fontFamily = InterFontFamily, fontSize = 12.sp, lineHeight = 17.sp)
+            offer.note?.takeIf { it.isNotBlank() }?.let { note ->
+                Text("Catatan: $note", color = TextMuted, fontFamily = InterFontFamily, fontSize = 12.sp)
+            }
+            if (!offer.status.equals("accepted", ignoreCase = true)) {
+                Text(
+                    text = "Pengajuan dan konfirmasi jadwal dilakukan langsung di dalam ruang chat.",
+                    color = TextMuted,
+                    fontFamily = InterFontFamily,
+                    fontSize = 11.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ChatMeetingOfferCard(
+    offer: MeetingOffer,
+    isFromMe: Boolean,
+    showClientActions: Boolean,
+    isBusy: Boolean,
+    onAccept: () -> Unit = {},
+    onReject: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val alignment = if (isFromMe) Alignment.End else Alignment.Start
+    Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = alignment) {
+        Surface(
+            color = SurfaceWhite,
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (offer.status.equals("accepted", ignoreCase = true)) {
+                    SuccessGreen.copy(alpha = 0.45f)
+                } else {
+                    BorderColor
+                }
+            ),
+            modifier = Modifier.fillMaxWidth(0.92f)
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CalendarToday,
+                        contentDescription = null,
+                        tint = PrimaryOrange,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Jadwal Pertemuan",
+                        color = BrandNavy,
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MeetingOfferStatusBadge(offer.status)
                 }
 
-                if (isClient && offer.status.equals("pending", ignoreCase = true)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                        Button(
-                            onClick = onAcceptOffer,
-                            enabled = !isBusy,
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f).height(42.dp)
-                        ) {
-                            Text("Konfirmasi Jadwal", color = Color.White, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                        }
-                        OutlinedButton(
-                            onClick = onRejectOffer,
-                            enabled = !isBusy,
-                            border = BorderStroke(1.dp, BorderColor),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f).height(42.dp)
-                        ) {
-                            Text("Diskusikan Ulang", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                        }
-                    }
-                }
-            } else {
                 Text(
-                    "Harga telah disepakati. Usulkan jadwal pertemuan penyerahan perangkat kepada klien.",
-                    color = TextMuted,
+                    text = "${offer.meetingDate} · ${offer.meetingTime}",
+                    color = BrandNavy,
+                    fontFamily = InterFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+                Text(
+                    text = "Lokasi: ${offer.locationText}",
+                    color = TextDark,
                     fontFamily = InterFontFamily,
                     fontSize = 12.sp,
                     lineHeight = 17.sp
                 )
-            }
-
-            if (canTechnicianPropose) {
-                OutlinedButton(
-                    onClick = onOpenProposeDialog,
-                    enabled = !isBusy,
-                    border = BorderStroke(1.dp, PrimaryOrange),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth().height(42.dp)
-                ) {
+                offer.note?.takeIf { it.isNotBlank() }?.let { note ->
                     Text(
-                        text = if (offer != null) "Ajukan Jadwal Baru" else "Usulkan Jadwal Pertemuan",
-                        color = PrimaryOrangeDark,
+                        text = "Catatan: $note",
+                        color = TextMuted,
                         fontFamily = InterFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp
+                    )
+                }
+
+                if (showClientActions && offer.status.equals("pending", ignoreCase = true)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
+                    ) {
+                        Button(
+                            onClick = onAccept,
+                            enabled = !isBusy,
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 42.dp)
+                        ) {
+                            Text(
+                                text = "Konfirmasi",
+                                color = Color.White,
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onReject,
+                            enabled = !isBusy,
+                            border = BorderStroke(1.dp, BorderColor),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 42.dp)
+                        ) {
+                            Text(
+                                text = "Diskusi Ulang",
+                                color = BrandNavy,
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+
+                val timestamp = formatOrderTimestamp(offer.respondedAt ?: offer.createdAt)
+                if (timestamp.isNotBlank()) {
+                    Text(
+                        text = when (offer.status.lowercase(Locale.US)) {
+                            "accepted" -> "Jadwal dikonfirmasi · $timestamp"
+                            "rejected" -> "Diminta diskusi ulang · $timestamp"
+                            else -> "Diajukan · $timestamp"
+                        },
+                        color = TextMuted,
+                        fontFamily = InterFontFamily,
+                        fontSize = 11.sp
                     )
                 }
             }
@@ -465,6 +596,7 @@ internal fun MeetingOfferSectionCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProposeMeetingOfferDialog(
     initialLocation: String,
@@ -472,35 +604,47 @@ internal fun ProposeMeetingOfferDialog(
     onDismiss: () -> Unit,
     onSubmit: (meetingDate: String, meetingTime: String, locationText: String, note: String?) -> Unit
 ) {
-    var dateInput by remember { mutableStateOf("") }
-    var timeInput by remember { mutableStateOf("") }
+    val todayLocal = remember { LocalDate.now(ZoneId.systemDefault()) }
+    val minUtcMillis = remember(todayLocal) { todayStartUtcMillis(todayLocal) }
+    val defaultTime = remember {
+        val nowPlusOne = LocalTime.now(ZoneId.systemDefault()).plusHours(1)
+        nowPlusOne.hour to 0
+    }
+
+    var selectedDateMillis by remember { mutableStateOf(minUtcMillis) }
+    var selectedHour by remember { mutableIntStateOf(defaultTime.first) }
+    var selectedMinute by remember { mutableIntStateOf(defaultTime.second) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+    var useKeyboardTimeInput by remember { mutableStateOf(false) }
+
     var locationInput by remember { mutableStateOf(initialLocation) }
     var noteInput by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
+
+    val formattedDate = formatMeetingDateUtcMillis(selectedDateMillis)
+    val formattedTime = formatMeetingTime24h(selectedHour, selectedMinute)
 
     AlertDialog(
         onDismissRequest = { if (!isBusy) onDismiss() },
         containerColor = SurfaceWhite,
         title = { Text("Usulkan Jadwal Pertemuan", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = dateInput,
-                    onValueChange = { dateInput = it; errorText = null },
-                    label = { Text("Tanggal *") },
-                    placeholder = { Text("Contoh: 23 Nov 2026") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PickerSelectorField(
+                    label = "Tanggal *",
+                    value = formattedDate,
+                    icon = Icons.Outlined.CalendarToday,
+                    onClick = { showDatePicker = true }
                 )
-                OutlinedTextField(
-                    value = timeInput,
-                    onValueChange = { timeInput = it; errorText = null },
-                    label = { Text("Waktu *") },
-                    placeholder = { Text("Contoh: 10.00 WIB") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
+                PickerSelectorField(
+                    label = "Waktu (24 jam) *",
+                    value = formattedTime,
+                    icon = Icons.Outlined.Schedule,
+                    onClick = { showTimePicker = true }
                 )
                 OutlinedTextField(
                     value = locationInput,
@@ -528,11 +672,11 @@ internal fun ProposeMeetingOfferDialog(
                 enabled = !isBusy,
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange),
                 onClick = {
-                    val err = validateMeetingOfferInput(dateInput, timeInput, locationInput)
+                    val err = validateMeetingOfferInput(formattedDate, formattedTime, locationInput)
                     if (err != null) {
                         errorText = err
                     } else {
-                        onSubmit(dateInput.trim(), timeInput.trim(), locationInput.trim(), noteInput.trim().ifBlank { null })
+                        onSubmit(formattedDate, formattedTime, locationInput.trim(), noteInput.trim().ifBlank { null })
                     }
                 }
             ) {
@@ -543,6 +687,137 @@ internal fun ProposeMeetingOfferDialog(
             TextButton(onClick = onDismiss, enabled = !isBusy) { Text("Batal", color = TextMuted) }
         }
     )
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = selectedDateMillis,
+            yearRange = todayLocal.year..(todayLocal.year + 2),
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                    isSelectableMeetingDateUtcMillis(utcTimeMillis, minUtcMillis)
+
+                override fun isSelectableYear(year: Int): Boolean = year >= todayLocal.year
+            }
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { picked ->
+                            if (isSelectableMeetingDateUtcMillis(picked, minUtcMillis)) {
+                                selectedDateMillis = picked
+                                errorText = null
+                            }
+                        }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text("Pilih", color = PrimaryOrange, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Batal", color = TextMuted)
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    if (showTimePicker) {
+        val timePickerState = rememberTimePickerState(
+            initialHour = selectedHour,
+            initialMinute = selectedMinute,
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            containerColor = SurfaceWhite,
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Pilih Waktu (00.00–23.59)", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    TextButton(onClick = { useKeyboardTimeInput = !useKeyboardTimeInput }) {
+                        Text(
+                            text = if (useKeyboardTimeInput) "Jam" else "Ketik",
+                            color = PrimaryOrange,
+                            fontFamily = InterFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            },
+            text = {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (useKeyboardTimeInput) {
+                        TimeInput(state = timePickerState)
+                    } else {
+                        TimePicker(state = timePickerState)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        selectedHour = timePickerState.hour
+                        selectedMinute = timePickerState.minute
+                        errorText = null
+                        showTimePicker = false
+                    }
+                ) {
+                    Text("Pilih", color = PrimaryOrange, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) {
+                    Text("Batal", color = TextMuted)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun PickerSelectorField(
+    label: String,
+    value: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, color = TextMuted, fontFamily = InterFontFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp)
+        Surface(
+            color = SurfaceWhite,
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, BorderColor),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(icon, contentDescription = null, tint = PrimaryOrange, modifier = Modifier.size(18.dp))
+                Text(
+                    text = value,
+                    color = TextDark,
+                    fontFamily = InterFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Text("Ubah", color = PrimaryOrangeDark, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            }
+        }
+    }
 }
 
 @Composable

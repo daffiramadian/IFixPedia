@@ -33,41 +33,43 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ifixpedia.app.feature.chat.domain.models.ChatRoomInfo
-import com.ifixpedia.app.feature.chat.domain.models.Message
 import com.ifixpedia.app.feature.chat.domain.models.MessageType
 import com.ifixpedia.app.feature.chat.domain.models.OfferStatus
 import com.ifixpedia.app.feature.chat.domain.models.UserRole
+import com.ifixpedia.app.feature.chat.presentation.ChatTimelineItem
 import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatBubble
 import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatInputBoxClient
 import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatTopBar
 import com.ifixpedia.app.feature.chat.presentation.utils.components.DeviceOrderSummaryCard
 import com.ifixpedia.app.feature.chat.presentation.utils.components.PriceOfferCard
 import com.ifixpedia.app.feature.chat.presentation.utils.components.UserProfileHeader
+import com.ifixpedia.app.feature.service_order.presentation.ChatMeetingOfferCard
 
 @Composable
 fun ClientChatScreen(
     roomInfo: ChatRoomInfo?,
-    messages: List<Message>,
+    timelineItems: List<ChatTimelineItem>,
     messageInput: String,
     currentUserId: String,
     errorMessage: String?,
+    isSubmittingMeeting: Boolean = false,
     onMessageInputChange: (String) -> Unit,
     onSendMessage: () -> Unit,
     onBackClick: () -> Unit,
     onApproveProposal: (String) -> Unit,
     onNegotiateProposal: (String) -> Unit,
+    onAcceptMeetingOffer: (String) -> Unit = {},
+    onRejectMeetingOffer: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-//    var textInput by remember { mutableStateOf("") }
-
     val listState = rememberLazyListState()
     var isFirstLoad by remember { mutableStateOf(true) }
     val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
-    LaunchedEffect(messages.size, isImeVisible) {
-        if (messages.isNotEmpty()) {
+    LaunchedEffect(timelineItems.size, isImeVisible) {
+        if (timelineItems.isNotEmpty()) {
             val headerItemCount = (if (errorMessage != null) 1 else 0) + (if (roomInfo != null) 2 else 0)
-            val lastIndex = headerItemCount + messages.size - 1
+            val lastIndex = headerItemCount + timelineItems.size - 1
 
             if (isFirstLoad) {
                 listState.scrollToItem(lastIndex)
@@ -161,36 +163,53 @@ fun ClientChatScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                 }
             }
-            items(messages) { message ->
-                val footerInfo = when {
-                    message.offerStatus.equals(OfferStatus.ACCEPTED, ignoreCase = true) ->
-                        "Disetujui Anda · ${message.formattedTime}"
-                    message.offerStatus.equals(OfferStatus.REJECTED, ignoreCase = true) ->
-                        "Ditolak · ${message.formattedTime}"
-                    else -> null
-                }
-                when (message.type) {
-                    MessageType.PRICE_PROPOSAL -> {
-                        PriceOfferCard(
-                            price = message.offerPrice?.toDouble() ?: 0.0,
-                            description = message.body,
-                            lowerEstimate = roomInfo?.lowerEstimate ?: 0.0, // TODO: Integrate with LLM
-                            upperEstimate = roomInfo?.upperEstimate ?: 0.0,
-                            status = message.offerStatus ?: OfferStatus.PENDING,
-                            showActionButtons = message.senderId != currentUserId,
-                            onApprove = { onApproveProposal(message.id) },
-                            onNegotiate = { onNegotiateProposal(message.id) },
-                            footerText = footerInfo,
-                            isFromMe = message.senderId == currentUserId,
+            items(timelineItems, key = { it.stableKey }) { timelineItem ->
+                when (timelineItem) {
+                    is ChatTimelineItem.MeetingOfferItem -> {
+                        val offer = timelineItem.offer
+                        ChatMeetingOfferCard(
+                            offer = offer,
+                            isFromMe = offer.proposedBy == currentUserId,
+                            showClientActions = offer.proposedBy != currentUserId,
+                            isBusy = isSubmittingMeeting,
+                            onAccept = { onAcceptMeetingOffer(offer.id) },
+                            onReject = { onRejectMeetingOffer(offer.id) },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    else -> {
-                        ChatBubble(
-                            message = message.body,
-                            timestamp = message.formattedTime,
-                            isFromMe = message.senderId == currentUserId
-                        )
+                    is ChatTimelineItem.MessageItem -> {
+                        val message = timelineItem.message
+                        val footerInfo = when {
+                            message.offerStatus.equals(OfferStatus.ACCEPTED, ignoreCase = true) ->
+                                "Disetujui Anda · ${message.formattedTime}"
+                            message.offerStatus.equals(OfferStatus.REJECTED, ignoreCase = true) ->
+                                "Ditolak · ${message.formattedTime}"
+                            else -> null
+                        }
+                        when (message.type) {
+                            MessageType.PRICE_PROPOSAL -> {
+                                PriceOfferCard(
+                                    price = message.offerPrice?.toDouble() ?: 0.0,
+                                    description = message.body,
+                                    lowerEstimate = roomInfo?.lowerEstimate ?: 0.0,
+                                    upperEstimate = roomInfo?.upperEstimate ?: 0.0,
+                                    status = message.offerStatus ?: OfferStatus.PENDING,
+                                    showActionButtons = message.senderId != currentUserId,
+                                    onApprove = { onApproveProposal(message.id) },
+                                    onNegotiate = { onNegotiateProposal(message.id) },
+                                    footerText = footerInfo,
+                                    isFromMe = message.senderId == currentUserId,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            else -> {
+                                ChatBubble(
+                                    message = message.body,
+                                    timestamp = message.formattedTime,
+                                    isFromMe = message.senderId == currentUserId
+                                )
+                            }
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))

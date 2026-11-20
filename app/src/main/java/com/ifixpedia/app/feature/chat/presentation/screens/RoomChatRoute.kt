@@ -32,15 +32,18 @@ fun RoomChatRoute (
             ClientChatScreen(
                 modifier = modifier,
                 roomInfo = uiState.roomInfo,
-                messages = uiState.messages,
+                timelineItems = uiState.timelineItems,
                 messageInput = uiState.messageInput,
                 currentUserId = uiState.currentUserId,
                 errorMessage = uiState.errorMessage,
+                isSubmittingMeeting = uiState.isSubmittingMeeting,
                 onMessageInputChange = viewModel::onMessageInputChange,
                 onSendMessage = viewModel::sendMessage,
                 onBackClick = onBackClick,
                 onApproveProposal = viewModel::onApproveProposal,
-                onNegotiateProposal = viewModel::onNegotiateProposal
+                onNegotiateProposal = viewModel::onNegotiateProposal,
+                onAcceptMeetingOffer = { offerId -> viewModel.respondMeetingOffer(offerId, "accepted") },
+                onRejectMeetingOffer = { offerId -> viewModel.respondMeetingOffer(offerId, "rejected") }
             )
         }
 
@@ -48,7 +51,7 @@ fun RoomChatRoute (
             TechnicianChatScreen(
                 modifier = modifier,
                 roomInfo = uiState.roomInfo,
-                messages = uiState.messages,
+                timelineItems = uiState.timelineItems,
                 messageInput = uiState.messageInput,
                 currentUserId = uiState.currentUserId,
                 errorMessage = uiState.errorMessage,
@@ -61,7 +64,11 @@ fun RoomChatRoute (
                         onNavigateToPriceProposal(uiState.chatId)
                     }
                 },
-                enabled = uiState.canCreatePriceProposal
+                enabled = uiState.canCreatePriceProposal,
+                canCreateMeetingOffer = uiState.canCreateMeetingOffer,
+                isSubmittingMeeting = uiState.isSubmittingMeeting,
+                defaultMeetingLocation = uiState.defaultMeetingLocation,
+                onProposeMeetingOffer = viewModel::proposeMeetingOffer
             )
         }
 
@@ -84,15 +91,18 @@ fun RoomChatRoute (
                 ClientChatScreen(
                     modifier = modifier,
                     roomInfo = uiState.roomInfo,
-                    messages = uiState.messages,
+                    timelineItems = uiState.timelineItems,
                     messageInput = uiState.messageInput,
                     currentUserId = uiState.currentUserId,
                     errorMessage = uiState.errorMessage,
+                    isSubmittingMeeting = uiState.isSubmittingMeeting,
                     onMessageInputChange = viewModel::onMessageInputChange,
                     onSendMessage = viewModel::sendMessage,
                     onBackClick = onBackClick,
                     onApproveProposal = viewModel::onApproveProposal,
-                    onNegotiateProposal = viewModel::onNegotiateProposal
+                    onNegotiateProposal = viewModel::onNegotiateProposal,
+                    onAcceptMeetingOffer = { offerId -> viewModel.respondMeetingOffer(offerId, "accepted") },
+                    onRejectMeetingOffer = { offerId -> viewModel.respondMeetingOffer(offerId, "rejected") }
                 )
             } else {
                 Box(

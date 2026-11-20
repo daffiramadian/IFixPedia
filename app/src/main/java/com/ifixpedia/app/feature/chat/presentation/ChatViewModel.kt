@@ -4,18 +4,24 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
+import com.ifixpedia.app.domain.model.ServiceStatus
 import com.ifixpedia.app.feature.chat.domain.models.Message
 import com.ifixpedia.app.feature.chat.domain.repository.ChatRepository
 import com.ifixpedia.app.feature.chat.navigation.RoomChatDestination
+import com.ifixpedia.app.feature.service_order.data.ServiceOrderRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Date
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -23,6 +29,7 @@ import javax.inject.Inject
 @HiltViewModel
 class ChatViewModel @Inject constructor(
     private val chatRepository: ChatRepository,
+    private val serviceOrderRepository: ServiceOrderRepository,
     private val supabase: SupabaseClient,
     savedStateHandle: SavedStateHandle
 ): ViewModel() {
@@ -37,6 +44,7 @@ class ChatViewModel @Inject constructor(
 
     private val isSendingMessage = AtomicBoolean(false)
     private val isUpdatingProposal = AtomicBoolean(false)
+    private val isUpdatingMeeting = AtomicBoolean(false)
 
     private val _uiState = MutableStateFlow(
         ChatViewState(
@@ -52,6 +60,7 @@ class ChatViewModel @Inject constructor(
         } else {
             loadRoomInfo()
             observeMessages()
+            startMeetingSyncLoop()
         }
     }
 
@@ -72,7 +81,7 @@ class ChatViewModel @Inject constructor(
                         )
                     }
                 }
-                .collect { messageList->
+                .collect { messageList ->
                     _uiState.update {
                         it.copy(
                             messages = messageList,
@@ -80,7 +89,49 @@ class ChatViewModel @Inject constructor(
                             errorMessage = null
                         )
                     }
+                    refreshMeetingContext()
                 }
+        }
+    }
+
+    private fun startMeetingSyncLoop() {
+        viewModelScope.launch {
+            while (isActive) {
+                delay(5_000L)
+                val status = _uiState.value.serviceStatus
+                if (status == null ||
+                    status.equals(ServiceStatus.NEGOTIATING, ignoreCase = true) ||
+                    status.equals(ServiceStatus.PRICE_AGREED, ignoreCase = true)
+                ) {
+                    refreshMeetingContext()
+                }
+            }
+        }
+    }
+
+    private fun refreshMeetingContext() {
+        val uid = currentUserId
+        if (chatId.isBlank() || uid.isBlank()) return
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val order = runCatching { serviceOrderRepository.getOrderById(chatId) }.getOrNull()
+                    val offers = runCatching { serviceOrderRepository.getMeetingOffersForOrder(chatId) }.getOrNull()
+                    val roomInfo = runCatching { chatRepository.getChatRoomInfo(chatId, uid) }.getOrNull()
+                    Triple(order, offers, roomInfo)
+                }
+            }.onSuccess { (order, offers, refreshedInfo) ->
+                _uiState.update { state ->
+                    state.copy(
+                        roomInfo = refreshedInfo ?: state.roomInfo,
+                        serviceStatus = order?.status ?: state.serviceStatus,
+                        defaultMeetingLocation = order?.shopAddress?.takeIf { it.isNotBlank() }
+                            ?: order?.shopName?.takeIf { it.isNotBlank() }
+                            ?: state.defaultMeetingLocation,
+                        meetingOffers = offers ?: state.meetingOffers
+                    )
+                }
+            }
         }
     }
 
@@ -94,8 +145,22 @@ class ChatViewModel @Inject constructor(
         }
         viewModelScope.launch {
             try {
-                val info = chatRepository.getChatRoomInfo(chatId, uid)
-                _uiState.update { it.copy(roomInfo = info, currentUserId = uid) }
+                val (info, order, offers) = withContext(Dispatchers.IO) {
+                    val room = chatRepository.getChatRoomInfo(chatId, uid)
+                    val loadedOrder = runCatching { serviceOrderRepository.getOrderById(chatId) }.getOrNull()
+                    val loadedOffers = runCatching { serviceOrderRepository.getMeetingOffersForOrder(chatId) }.getOrDefault(emptyList())
+                    Triple(room, loadedOrder, loadedOffers)
+                }
+                _uiState.update {
+                    it.copy(
+                        roomInfo = info,
+                        currentUserId = uid,
+                        serviceStatus = order?.status,
+                        defaultMeetingLocation = order?.shopAddress?.takeIf { a -> a.isNotBlank() }
+                            ?: order?.shopName.orEmpty(),
+                        meetingOffers = offers
+                    )
+                }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(errorMessage = "Gagal memuat info obrolan: ${e.message}")
@@ -172,6 +237,7 @@ class ChatViewModel @Inject constructor(
                     isAccepted = true,
                     approvedPrice = approvedPrice
                 )
+                refreshMeetingContext()
             } catch (e: Exception) {
                 _uiState.update { it.copy(errorMessage = e.message ?: "Gagal menyetujui harga") }
             } finally {
@@ -198,10 +264,84 @@ class ChatViewModel @Inject constructor(
                     messageId = messageId,
                     isAccepted = false
                 )
+                refreshMeetingContext()
             } catch (e: Exception) {
                 _uiState.update { it.copy(errorMessage = e.message ?: "Gagal menolak pengajuan harga") }
             } finally {
                 isUpdatingProposal.set(false)
+            }
+        }
+    }
+
+    fun proposeMeetingOffer(
+        meetingDate: String,
+        meetingTime: String,
+        locationText: String,
+        note: String?
+    ) {
+        if (chatId.isBlank() || !isUpdatingMeeting.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmittingMeeting = true, errorMessage = null) }
+            try {
+                withContext(Dispatchers.IO) {
+                    serviceOrderRepository.createMeetingOffer(
+                        serviceRequestId = chatId,
+                        meetingDate = meetingDate,
+                        meetingTime = meetingTime,
+                        locationText = locationText,
+                        note = note
+                    )
+                }
+                val offers = withContext(Dispatchers.IO) {
+                    serviceOrderRepository.getMeetingOffersForOrder(chatId)
+                }
+                _uiState.update {
+                    it.copy(
+                        meetingOffers = offers,
+                        isSubmittingMeeting = false,
+                        errorMessage = null
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isSubmittingMeeting = false,
+                        errorMessage = e.message ?: "Gagal mengirim usulan jadwal pertemuan."
+                    )
+                }
+            } finally {
+                isUpdatingMeeting.set(false)
+            }
+        }
+    }
+
+    fun respondMeetingOffer(offerId: String, decision: String) {
+        if (chatId.isBlank() || offerId.isBlank() || !isUpdatingMeeting.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmittingMeeting = true, errorMessage = null) }
+            try {
+                withContext(Dispatchers.IO) {
+                    serviceOrderRepository.respondToMeetingOffer(offerId, decision)
+                }
+                val offers = withContext(Dispatchers.IO) {
+                    serviceOrderRepository.getMeetingOffersForOrder(chatId)
+                }
+                _uiState.update {
+                    it.copy(
+                        meetingOffers = offers,
+                        isSubmittingMeeting = false,
+                        errorMessage = null
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isSubmittingMeeting = false,
+                        errorMessage = e.message ?: "Gagal memperbarui status jadwal pertemuan."
+                    )
+                }
+            } finally {
+                isUpdatingMeeting.set(false)
             }
         }
     }

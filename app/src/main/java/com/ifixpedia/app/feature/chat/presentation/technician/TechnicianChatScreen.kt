@@ -33,21 +33,23 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ifixpedia.app.feature.chat.domain.models.ChatRoomInfo
-import com.ifixpedia.app.feature.chat.domain.models.Message
 import com.ifixpedia.app.feature.chat.domain.models.MessageType
 import com.ifixpedia.app.feature.chat.domain.models.OfferStatus
 import com.ifixpedia.app.feature.chat.domain.models.UserRole
+import com.ifixpedia.app.feature.chat.presentation.ChatTimelineItem
 import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatBubble
 import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatInputBoxTechnician
 import com.ifixpedia.app.feature.chat.presentation.utils.components.ChatTopBar
 import com.ifixpedia.app.feature.chat.presentation.utils.components.DeviceOrderSummaryCard
 import com.ifixpedia.app.feature.chat.presentation.utils.components.PriceOfferCard
 import com.ifixpedia.app.feature.chat.presentation.utils.components.UserProfileHeader
+import com.ifixpedia.app.feature.service_order.presentation.ChatMeetingOfferCard
+import com.ifixpedia.app.feature.service_order.presentation.ProposeMeetingOfferDialog
 
 @Composable
-fun TechnicianChatScreen (
+fun TechnicianChatScreen(
     roomInfo: ChatRoomInfo?,
-    messages: List<Message>,
+    timelineItems: List<ChatTimelineItem>,
     messageInput: String,
     currentUserId: String,
     errorMessage: String?,
@@ -56,18 +58,21 @@ fun TechnicianChatScreen (
     onBackClick: () -> Unit,
     onFormPriceProposalClick: () -> Unit,
     enabled: Boolean,
+    canCreateMeetingOffer: Boolean = false,
+    isSubmittingMeeting: Boolean = false,
+    defaultMeetingLocation: String = "",
+    onProposeMeetingOffer: (date: String, time: String, location: String, note: String?) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
-//    var textInput by remember { mutableStateOf("") }
-
     val listState = rememberLazyListState()
     var isFirstLoad by remember { mutableStateOf(true) }
+    var showMeetingDialog by remember { mutableStateOf(false) }
     val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
-    LaunchedEffect(messages.size, isImeVisible) {
-        if (messages.isNotEmpty()) {
+    LaunchedEffect(timelineItems.size, isImeVisible) {
+        if (timelineItems.isNotEmpty()) {
             val headerItemCount = (if (errorMessage != null) 1 else 0) + (if (roomInfo != null) 2 else 0)
-            val lastIndex = headerItemCount + messages.size - 1
+            val lastIndex = headerItemCount + timelineItems.size - 1
 
             if (isFirstLoad) {
                 listState.scrollToItem(lastIndex)
@@ -108,7 +113,9 @@ fun TechnicianChatScreen (
                         onValueChange = onMessageInputChange,
                         onSendClick = onSendMessage,
                         onPriceProposalClick = onFormPriceProposalClick,
-                        enabled = enabled
+                        enabled = enabled,
+                        onMeetingProposalClick = { showMeetingDialog = true },
+                        meetingProposalEnabled = canCreateMeetingOffer && !isSubmittingMeeting
                     )
                 }
             }
@@ -163,40 +170,67 @@ fun TechnicianChatScreen (
                     Spacer(modifier = Modifier.height(16.dp))
                 }
             }
-            items(messages) { message ->
-                when (message.type) {
-                    MessageType.PRICE_PROPOSAL -> {
-                        val partnerName = roomInfo?.partnerName ?: "Klien"
-                        val footerInfo = when {
-                            message.offerStatus.equals(OfferStatus.ACCEPTED, ignoreCase = true) ->
-                                "Disetujui $partnerName · ${message.formattedTime}"
-                            message.offerStatus.equals(OfferStatus.REJECTED, ignoreCase = true) ->
-                                "Ditolak $partnerName · ${message.formattedTime}"
-                            else ->
-                                "Diajukan · ${message.formattedTime}. Menunggu respons $partnerName."
-                        }
-                        PriceOfferCard(
-                            price = message.offerPrice?.toDouble() ?: 0.0,
-                            description = message.body,
-                            lowerEstimate = roomInfo?.lowerEstimate ?: 0.0, // TODO: Integrate with LLM
-                            upperEstimate = roomInfo?.upperEstimate ?: 0.0,
-                            status = message.offerStatus ?: OfferStatus.PENDING,
-                            showActionButtons = false,
-                            footerText = footerInfo,
-                            isFromMe = message.senderId == currentUserId,
+            items(timelineItems, key = { it.stableKey }) { timelineItem ->
+                when (timelineItem) {
+                    is ChatTimelineItem.MeetingOfferItem -> {
+                        val offer = timelineItem.offer
+                        ChatMeetingOfferCard(
+                            offer = offer,
+                            isFromMe = offer.proposedBy == currentUserId,
+                            showClientActions = false,
+                            isBusy = isSubmittingMeeting,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    else -> {
-                        ChatBubble(
-                            message = message.body,
-                            timestamp = message.formattedTime,
-                            isFromMe = message.senderId == currentUserId
-                        )
+                    is ChatTimelineItem.MessageItem -> {
+                        val message = timelineItem.message
+                        when (message.type) {
+                            MessageType.PRICE_PROPOSAL -> {
+                                val partnerName = roomInfo?.partnerName ?: "Klien"
+                                val footerInfo = when {
+                                    message.offerStatus.equals(OfferStatus.ACCEPTED, ignoreCase = true) ->
+                                        "Disetujui $partnerName · ${message.formattedTime}"
+                                    message.offerStatus.equals(OfferStatus.REJECTED, ignoreCase = true) ->
+                                        "Ditolak $partnerName · ${message.formattedTime}"
+                                    else ->
+                                        "Diajukan · ${message.formattedTime}. Menunggu respons $partnerName."
+                                }
+                                PriceOfferCard(
+                                    price = message.offerPrice?.toDouble() ?: 0.0,
+                                    description = message.body,
+                                    lowerEstimate = roomInfo?.lowerEstimate ?: 0.0,
+                                    upperEstimate = roomInfo?.upperEstimate ?: 0.0,
+                                    status = message.offerStatus ?: OfferStatus.PENDING,
+                                    showActionButtons = false,
+                                    footerText = footerInfo,
+                                    isFromMe = message.senderId == currentUserId,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            else -> {
+                                ChatBubble(
+                                    message = message.body,
+                                    timestamp = message.formattedTime,
+                                    isFromMe = message.senderId == currentUserId
+                                )
+                            }
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }
+    }
+
+    if (showMeetingDialog) {
+        ProposeMeetingOfferDialog(
+            initialLocation = defaultMeetingLocation,
+            isBusy = isSubmittingMeeting,
+            onDismiss = { showMeetingDialog = false },
+            onSubmit = { date, time, location, note ->
+                showMeetingDialog = false
+                onProposeMeetingOffer(date, time, location, note)
+            }
+        )
     }
 }

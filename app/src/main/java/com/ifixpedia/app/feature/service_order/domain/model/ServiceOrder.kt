@@ -4,8 +4,11 @@ import com.ifixpedia.app.domain.model.DeviceCategory
 import com.ifixpedia.app.domain.model.ServiceStatus
 import com.ifixpedia.app.domain.model.VerificationStatus
 import java.text.NumberFormat
+import java.time.Instant
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -374,6 +377,40 @@ fun meetingOfferStatusLabel(status: String): String = when (status.lowercase(Loc
     "accepted" -> "Jadwal Disepakati"
     "rejected" -> "Perlu Diskusi Ulang"
     else -> status
+}
+
+fun meetingOfferBadgeLabel(status: String): String = when (status.lowercase(Locale.US)) {
+    "pending" -> "Menunggu"
+    "accepted" -> "Disepakati"
+    "rejected" -> "Diskusi Ulang"
+    else -> status
+}
+
+fun canTechnicianMarkDeviceReceived(
+    orderStatus: String,
+    latestMeetingOfferStatus: String?
+): Boolean = orderStatus == ServiceStatus.PRICE_AGREED &&
+    latestMeetingOfferStatus.equals("accepted", ignoreCase = true)
+
+fun todayStartUtcMillis(today: LocalDate = LocalDate.now(ZoneId.systemDefault())): Long =
+    today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
+fun isSelectableMeetingDateUtcMillis(
+    utcTimeMillis: Long,
+    minUtcStartMillis: Long = todayStartUtcMillis()
+): Boolean = utcTimeMillis >= minUtcStartMillis
+
+fun formatMeetingDateUtcMillis(utcTimeMillis: Long): String {
+    val date = Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate()
+    return date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("id-ID")))
+}
+
+fun formatMeetingTime24h(hour: Int, minute: Int): String =
+    String.format(Locale.US, "%02d.%02d WIB", hour.coerceIn(0, 23), minute.coerceIn(0, 59))
+
+fun parseIsoTimestampMillis(iso: String?): Long {
+    if (iso.isNullOrBlank()) return 0L
+    return runCatching { OffsetDateTime.parse(iso.trim()).toInstant().toEpochMilli() }.getOrDefault(0L)
 }
 
 fun validateMeetingOfferInput(

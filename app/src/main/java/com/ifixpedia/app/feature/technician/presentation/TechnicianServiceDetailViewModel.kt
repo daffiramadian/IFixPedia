@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.ifixpedia.app.feature.service_order.data.ServiceOrderRepository
 import com.ifixpedia.app.feature.service_order.domain.model.MeetingOffer
 import com.ifixpedia.app.feature.service_order.domain.model.ServiceOrder
+import com.ifixpedia.app.feature.service_order.domain.model.canTechnicianMarkDeviceReceived
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -95,6 +96,14 @@ class TechnicianServiceDetailViewModel @Inject constructor(
     }
 
     fun markDeviceReceived() {
+        val current = _state.value
+        val order = current.order ?: return
+        if (!canTechnicianMarkDeviceReceived(order.status, current.meetingOffer?.status)) {
+            _state.update {
+                it.copy(error = "Jadwal pertemuan harus disepakati klien terlebih dahulu sebelum menandai perangkat diterima.")
+            }
+            return
+        }
         runAction("Penerimaan perangkat tercatat.") {
             repository.markDeviceReceived(orderId)
         }

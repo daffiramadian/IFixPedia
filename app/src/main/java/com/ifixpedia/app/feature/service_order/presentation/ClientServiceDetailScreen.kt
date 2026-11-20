@@ -383,16 +383,8 @@ fun ClientServiceDetailScreen(
             // Timeline Progress
             ServiceProgressTimelineCard(order = order)
 
-            // Structured Meeting Offer (when proposed)
-            MeetingOfferSectionCard(
-                offer = state.meetingOffer,
-                orderStatus = order.status,
-                isClient = true,
-                isTechnician = false,
-                isBusy = state.isSubmittingAction,
-                onAcceptOffer = { viewModel.respondMeetingOffer("accepted") },
-                onRejectOffer = { viewModel.respondMeetingOffer("rejected") }
-            )
+            // Read-only Meeting Schedule Summary (negotiation stays inside Chat Room)
+            MeetingOfferSectionCard(offer = state.meetingOffer)
 
             // Context Action Buttons
             if (order.isChatActive) {
