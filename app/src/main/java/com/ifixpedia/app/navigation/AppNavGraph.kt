@@ -291,11 +291,14 @@ fun AppNavGraph(
                     viewModel = estimateViewModel,
                     initialSelectedTab = mapReturnTab,
                     serviceOrders = ordersState.orders,
+                    notifications = ordersState.notifications,
                     isLoadingOrders = ordersState.isLoading,
                     onRefreshOrders = { clientOrdersViewModel.loadClientOrders() },
                     onOpenServiceDetail = { orderId ->
                         navController.navigate(AppRoutes.clientServiceDetail(orderId))
                     },
+                    onMarkNotificationRead = clientOrdersViewModel::markNotificationRead,
+                    onMarkAllNotificationsRead = clientOrdersViewModel::markAllNotificationsRead,
                     onStartEstimate = { category ->
                         estimateViewModel.startNewEstimate(category)
                         navController.navigate(AppRoutes.ESTIMATE_STEP_1)

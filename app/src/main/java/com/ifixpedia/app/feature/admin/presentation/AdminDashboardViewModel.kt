@@ -10,12 +10,17 @@ import com.ifixpedia.app.feature.map.data.MapTechnicianRepository
 import com.ifixpedia.app.feature.service_order.data.ServiceOrderRepository
 import com.ifixpedia.app.feature.service_order.domain.model.AdminDashboardCounts
 import com.ifixpedia.app.feature.service_order.domain.model.AdminTechnicianApplication
+import com.ifixpedia.app.feature.service_order.domain.model.AppNotificationItem
 import com.ifixpedia.app.feature.service_order.domain.model.OrderFilterGroup
+import com.ifixpedia.app.feature.service_order.domain.model.ProfileChangeRequestItem
 import com.ifixpedia.app.feature.service_order.domain.model.ServiceOrder
+import com.ifixpedia.app.feature.service_order.domain.model.ServiceReportItem
 import com.ifixpedia.app.feature.service_order.domain.model.filterAdminOrders
 import com.ifixpedia.app.feature.service_order.domain.model.filterAdminTechnicians
 import com.ifixpedia.app.feature.service_order.domain.model.formatOrderTimestamp
+import com.ifixpedia.app.feature.service_order.domain.model.validateAdminReportModeration
 import com.ifixpedia.app.feature.service_order.domain.model.validateAdminVerificationDecision
+import com.ifixpedia.app.feature.service_order.domain.model.validateProfileChangeReview
 import com.ifixpedia.app.ui.theme.AppThemeState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -43,16 +48,22 @@ data class AdminDashboardUiState(
     val adminEmail: String = "admin@ifixpedia.id",
     val applications: List<AdminTechnicianApplication> = emptyList(),
     val orders: List<ServiceOrder> = emptyList(),
-    val pendingProfileChangesCount: Int = 0,
-    val newReportsCount: Int = 0,
+    val profileChangeRequests: List<ProfileChangeRequestItem> = emptyList(),
+    val reports: List<ServiceReportItem> = emptyList(),
+    val notifications: List<AppNotificationItem> = emptyList(),
     val verificationFilter: String = "ALL",
     val verificationSearchQuery: String = "",
     val monitoringFilter: String = "ALL",
     val monitoringSearchQuery: String = "",
+    val moderationTabSegment: Int = 0,
+    val reportStatusFilter: String = "ALL",
+    val profileChangeStatusFilter: String = "ALL",
     val selectedApplicationId: String? = null,
     val showDocumentsSubView: Boolean = false,
     val verificationResultMeta: AdminVerificationResultMeta? = null,
     val selectedOrderId: String? = null,
+    val selectedReportId: String? = null,
+    val selectedProfileChangeId: String? = null,
     val ktpBitmapBytes: ByteArray? = null,
     val selfieBitmapBytes: ByteArray? = null,
     val isLoadingDocuments: Boolean = false,
@@ -67,10 +78,17 @@ data class AdminDashboardUiState(
             pendingTechniciansCount = applications.count {
                 it.verificationStatus.equals(VerificationStatus.PENDING, ignoreCase = true)
             },
-            pendingProfileChangesCount = pendingProfileChangesCount,
+            pendingProfileChangesCount = profileChangeRequests.count {
+                it.status.equals("pending", ignoreCase = true)
+            },
             activeServicesCount = orders.count { it.filterGroup == OrderFilterGroup.ACTIVE },
-            newReportsCount = newReportsCount
+            newReportsCount = reports.count {
+                it.status.equals("new", ignoreCase = true)
+            }
         )
+
+    val unreadNotificationsCount: Int
+        get() = notifications.count { !it.isRead }
 
     val filteredApplications: List<AdminTechnicianApplication>
         get() = filterAdminTechnicians(applications, verificationFilter, verificationSearchQuery)
@@ -78,11 +96,31 @@ data class AdminDashboardUiState(
     val filteredOrders: List<ServiceOrder>
         get() = filterAdminOrders(orders, monitoringFilter, monitoringSearchQuery)
 
+    val filteredReports: List<ServiceReportItem>
+        get() = if (reportStatusFilter.equals("ALL", ignoreCase = true)) {
+            reports
+        } else {
+            reports.filter { it.status.equals(reportStatusFilter, ignoreCase = true) }
+        }
+
+    val filteredProfileChanges: List<ProfileChangeRequestItem>
+        get() = if (profileChangeStatusFilter.equals("ALL", ignoreCase = true)) {
+            profileChangeRequests
+        } else {
+            profileChangeRequests.filter { it.status.equals(profileChangeStatusFilter, ignoreCase = true) }
+        }
+
     val selectedApplication: AdminTechnicianApplication?
         get() = selectedApplicationId?.let { id -> applications.firstOrNull { it.id == id } }
 
     val selectedOrder: ServiceOrder?
         get() = selectedOrderId?.let { id -> orders.firstOrNull { it.id == id } }
+
+    val selectedReport: ServiceReportItem?
+        get() = selectedReportId?.let { id -> reports.firstOrNull { it.id == id } }
+
+    val selectedProfileChange: ProfileChangeRequestItem?
+        get() = selectedProfileChangeId?.let { id -> profileChangeRequests.firstOrNull { it.id == id } }
 
     val latestPendingApplication: AdminTechnicianApplication?
         get() = applications.firstOrNull {
@@ -117,15 +155,18 @@ class AdminDashboardViewModel @Inject constructor(
                     val prefsDark = appLocalDao.getPreferences()?.isDarkMode ?: AppThemeState.isDarkMode
                     val apps = serviceOrderRepository.getAdminTechnicianApplications()
                     val orders = serviceOrderRepository.getAllOrdersForAdmin()
-                    val extraCounts = serviceOrderRepository.getAdminExtraCounts()
+                    val profileChanges = runCatching { serviceOrderRepository.getAdminProfileChangeRequests() }.getOrDefault(emptyList())
+                    val reports = runCatching { serviceOrderRepository.getAdminReports() }.getOrDefault(emptyList())
+                    val notifications = runCatching { serviceOrderRepository.getMyNotifications() }.getOrDefault(emptyList())
                     LoadedAdminBundle(
                         adminName = user?.fullName?.takeIf { it.isNotBlank() } ?: "Admin iFixPedia",
                         adminEmail = user?.email?.takeIf { it.isNotBlank() } ?: "admin@ifixpedia.id",
                         isDarkMode = prefsDark,
                         applications = apps,
                         orders = orders,
-                        pendingProfileChangesCount = extraCounts.first,
-                        newReportsCount = extraCounts.second
+                        profileChangeRequests = profileChanges,
+                        reports = reports,
+                        notifications = notifications
                     )
                 }
             }
@@ -139,8 +180,9 @@ class AdminDashboardViewModel @Inject constructor(
                         isDarkMode = bundle.isDarkMode,
                         applications = bundle.applications,
                         orders = bundle.orders,
-                        pendingProfileChangesCount = bundle.pendingProfileChangesCount,
-                        newReportsCount = bundle.newReportsCount,
+                        profileChangeRequests = bundle.profileChangeRequests,
+                        reports = bundle.reports,
+                        notifications = bundle.notifications,
                         errorMessage = null
                     )
                 }
@@ -335,6 +377,130 @@ class AdminDashboardViewModel @Inject constructor(
 
     fun closeOrderDetail() = _state.update { it.copy(selectedOrderId = null) }
 
+    fun setModerationSegment(segment: Int) = _state.update {
+        it.copy(moderationTabSegment = segment.coerceIn(0, 1), selectedReportId = null, selectedProfileChangeId = null)
+    }
+
+    fun setReportStatusFilter(filter: String) = _state.update { it.copy(reportStatusFilter = filter) }
+
+    fun setProfileChangeStatusFilter(filter: String) = _state.update { it.copy(profileChangeStatusFilter = filter) }
+
+    fun openReportDetail(reportId: String) = _state.update { it.copy(selectedReportId = reportId) }
+
+    fun closeReportDetail() = _state.update { it.copy(selectedReportId = null) }
+
+    fun openProfileChangeDetail(requestId: String) = _state.update { it.copy(selectedProfileChangeId = requestId) }
+
+    fun closeProfileChangeDetail() = _state.update { it.copy(selectedProfileChangeId = null) }
+
+    fun moderateReport(reportId: String, newStatus: String, adminNote: String?) {
+        val validationError = validateAdminReportModeration(newStatus, adminNote)
+        if (validationError != null) {
+            _state.update { it.copy(errorMessage = validationError) }
+            return
+        }
+        if (!actionLock.compareAndSet(false, true)) return
+
+        viewModelScope.launch {
+            _state.update { it.copy(isActionBusy = true, errorMessage = null) }
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    serviceOrderRepository.updateAdminReportStatus(reportId, newStatus, adminNote)
+                    serviceOrderRepository.getAdminReports()
+                }
+            }
+            result.onSuccess { updatedReports ->
+                _state.update {
+                    it.copy(
+                        isActionBusy = false,
+                        reports = updatedReports,
+                        selectedReportId = null,
+                        infoMessage = "Status laporan berhasil diperbarui."
+                    )
+                }
+            }.onFailure { throwable ->
+                _state.update {
+                    it.copy(
+                        isActionBusy = false,
+                        errorMessage = sanitizeError(throwable, "Gagal memperbarui laporan.")
+                    )
+                }
+            }
+            actionLock.set(false)
+        }
+    }
+
+    fun reviewProfileChange(requestId: String, decision: String, reason: String?) {
+        val validationError = validateProfileChangeReview(decision, reason)
+        if (validationError != null) {
+            _state.update { it.copy(errorMessage = validationError) }
+            return
+        }
+        if (!actionLock.compareAndSet(false, true)) return
+
+        viewModelScope.launch {
+            _state.update { it.copy(isActionBusy = true, errorMessage = null) }
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    serviceOrderRepository.reviewProfileChangeRequest(requestId, decision, reason)
+                    val changes = serviceOrderRepository.getAdminProfileChangeRequests()
+                    val apps = serviceOrderRepository.getAdminTechnicianApplications()
+                    changes to apps
+                }
+            }
+            result.onSuccess { (changes, apps) ->
+                val msg = if (decision.equals("approved", ignoreCase = true)) {
+                    "Perubahan profil mitra disetujui dan diterapkan."
+                } else {
+                    "Pengajuan perubahan profil ditolak."
+                }
+                _state.update {
+                    it.copy(
+                        isActionBusy = false,
+                        profileChangeRequests = changes,
+                        applications = apps,
+                        selectedProfileChangeId = null,
+                        infoMessage = msg
+                    )
+                }
+            }.onFailure { throwable ->
+                _state.update {
+                    it.copy(
+                        isActionBusy = false,
+                        errorMessage = sanitizeError(throwable, "Gagal meninjau pengajuan perubahan profil.")
+                    )
+                }
+            }
+            actionLock.set(false)
+        }
+    }
+
+    fun markNotificationRead(notificationId: String) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { serviceOrderRepository.markNotificationRead(notificationId) }
+            }
+            _state.update { state ->
+                state.copy(
+                    notifications = state.notifications.map { item ->
+                        if (item.id == notificationId) item.copy(isRead = true) else item
+                    }
+                )
+            }
+        }
+    }
+
+    fun markAllNotificationsRead() {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { serviceOrderRepository.markAllNotificationsRead() }
+            }
+            _state.update { state ->
+                state.copy(notifications = state.notifications.map { it.copy(isRead = true) })
+            }
+        }
+    }
+
     fun profilePhotoUrl(path: String): String? =
         path.takeIf { it.isNotBlank() }?.let { storageRepository.profilePhotoUrl(it) }
 
@@ -378,7 +544,8 @@ class AdminDashboardViewModel @Inject constructor(
         val isDarkMode: Boolean,
         val applications: List<AdminTechnicianApplication>,
         val orders: List<ServiceOrder>,
-        val pendingProfileChangesCount: Int,
-        val newReportsCount: Int
+        val profileChangeRequests: List<ProfileChangeRequestItem>,
+        val reports: List<ServiceReportItem>,
+        val notifications: List<AppNotificationItem>
     )
 }

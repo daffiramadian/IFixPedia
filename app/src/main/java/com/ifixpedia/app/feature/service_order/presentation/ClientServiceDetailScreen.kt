@@ -80,6 +80,7 @@ fun ClientServiceDetailScreen(
 ) {
     val state by viewModel.state.collectAsState()
     var showCancelDialog by remember { mutableStateOf(false) }
+    var showReportDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.loadOrder()
@@ -382,6 +383,17 @@ fun ClientServiceDetailScreen(
             // Timeline Progress
             ServiceProgressTimelineCard(order = order)
 
+            // Structured Meeting Offer (when proposed)
+            MeetingOfferSectionCard(
+                offer = state.meetingOffer,
+                orderStatus = order.status,
+                isClient = true,
+                isTechnician = false,
+                isBusy = state.isSubmittingAction,
+                onAcceptOffer = { viewModel.respondMeetingOffer("accepted") },
+                onRejectOffer = { viewModel.respondMeetingOffer("rejected") }
+            )
+
             // Context Action Buttons
             if (order.isChatActive) {
                 Button(
@@ -398,6 +410,24 @@ fun ClientServiceDetailScreen(
                         fontFamily = InterFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { showReportDialog = true },
+                    enabled = !state.isSubmittingAction,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, BorderColor),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                ) {
+                    Text(
+                        text = "Laporkan Kendala Servis",
+                        color = BrandNavy,
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
                     )
                 }
             }
@@ -569,6 +599,19 @@ fun ClientServiceDetailScreen(
                 ) {
                     Text("Kembali", color = TextMuted)
                 }
+            }
+        )
+    }
+
+    val activeOrder = state.order
+    if (showReportDialog && activeOrder != null) {
+        ReportIssueDialog(
+            orderCode = activeOrder.orderCode,
+            isBusy = state.isSubmittingAction,
+            onDismiss = { showReportDialog = false },
+            onSubmit = { title, desc, excerpt ->
+                showReportDialog = false
+                viewModel.submitReport(title, desc, excerpt)
             }
         )
     }

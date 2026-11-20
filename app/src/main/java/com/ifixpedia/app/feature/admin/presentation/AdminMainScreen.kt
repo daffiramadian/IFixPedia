@@ -93,11 +93,18 @@ import com.ifixpedia.app.domain.model.VerificationStatus
 import com.ifixpedia.app.feature.map.presentation.MapLibreSurface
 import com.ifixpedia.app.feature.map.presentation.MapPoint
 import com.ifixpedia.app.feature.service_order.domain.model.AdminTechnicianApplication
+import com.ifixpedia.app.feature.service_order.domain.model.ProfileChangeRequestItem
 import com.ifixpedia.app.feature.service_order.domain.model.ServiceOrder
+import com.ifixpedia.app.feature.service_order.domain.model.ServiceReportItem
 import com.ifixpedia.app.feature.service_order.domain.model.formatOrderRupiah
 import com.ifixpedia.app.feature.service_order.domain.model.formatOrderTimestamp
+import com.ifixpedia.app.feature.service_order.domain.model.profileChangeStatusLabel
+import com.ifixpedia.app.feature.service_order.domain.model.profileFieldDisplayName
+import com.ifixpedia.app.feature.service_order.domain.model.reportStatusLabel
 import com.ifixpedia.app.feature.service_order.domain.model.verificationStatusLabel
 import com.ifixpedia.app.feature.service_order.presentation.CategoryBadge
+import com.ifixpedia.app.feature.service_order.presentation.NotificationBellButton
+import com.ifixpedia.app.feature.service_order.presentation.NotificationsSheetDialog
 import com.ifixpedia.app.feature.service_order.presentation.OrderStatusBadge
 import com.ifixpedia.app.feature.service_order.presentation.ServiceProgressTimelineCard
 import com.ifixpedia.app.feature.service_order.presentation.StatusColors
@@ -152,10 +159,13 @@ fun AdminMainScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var activeDialog by remember { mutableStateOf<DecisionDialogKind?>(null) }
+    var showNotificationsDialog by remember { mutableStateOf(false) }
 
     val isInSubView = state.verificationResultMeta != null ||
         state.selectedApplication != null ||
-        state.selectedOrder != null
+        state.selectedOrder != null ||
+        state.selectedReport != null ||
+        state.selectedProfileChange != null
 
     BackHandler(enabled = isInSubView || selectedTab != 0) {
         when {
@@ -163,6 +173,8 @@ fun AdminMainScreen(
             state.showDocumentsSubView -> viewModel.closeDocumentsAndLocation()
             state.selectedApplicationId != null -> viewModel.closeApplicationDetail()
             state.selectedOrderId != null -> viewModel.closeOrderDetail()
+            state.selectedReportId != null -> viewModel.closeReportDetail()
+            state.selectedProfileChangeId != null -> viewModel.closeProfileChangeDetail()
             selectedTab != 0 -> selectedTab = 0
         }
     }
@@ -183,6 +195,8 @@ fun AdminMainScreen(
                     state.showDocumentsSubView -> "Dokumen & Lokasi"
                     state.selectedApplication != null -> "Detail Verifikasi Mitra"
                     state.selectedOrder != null -> "Detail Monitoring Servis"
+                    state.selectedReport != null -> "Detail Laporan"
+                    state.selectedProfileChange != null -> "Detail Perubahan Profil"
                     selectedTab == 1 -> "Verifikasi Mitra"
                     selectedTab == 2 -> "Monitoring Servis"
                     selectedTab == 3 -> "Laporan & Moderasi"
@@ -196,10 +210,16 @@ fun AdminMainScreen(
                         state.showDocumentsSubView -> viewModel.closeDocumentsAndLocation()
                         state.selectedApplicationId != null -> viewModel.closeApplicationDetail()
                         state.selectedOrderId != null -> viewModel.closeOrderDetail()
+                        state.selectedReportId != null -> viewModel.closeReportDetail()
+                        state.selectedProfileChangeId != null -> viewModel.closeProfileChangeDetail()
                     }
                 },
                 onRefresh = viewModel::refresh,
-                onOpenProfileChanges = { selectedTab = 3 },
+                onOpenNotifications = { showNotificationsDialog = true },
+                onOpenProfileChanges = {
+                    viewModel.setModerationSegment(1)
+                    selectedTab = 3
+                },
                 onToggleDarkMode = viewModel::toggleDarkMode,
                 onLogout = { viewModel.logout(onLoggedOut) }
             )
@@ -243,7 +263,14 @@ fun AdminMainScreen(
                     viewModel.setMonitoringFilter("ACTIVE")
                     selectedTab = 2
                 },
-                onOpenReportsTab = { selectedTab = 3 }
+                onOpenProfileChangesTab = {
+                    viewModel.setModerationSegment(1)
+                    selectedTab = 3
+                },
+                onOpenReportsTab = {
+                    viewModel.setModerationSegment(0)
+                    selectedTab = 3
+                }
             )
             1 -> AdminVerificationTab(
                 state = state,
@@ -266,11 +293,27 @@ fun AdminMainScreen(
                 onOpenOrder = viewModel::openOrderDetail,
                 onOpenChat = onOpenChat
             )
-            else -> AdminReportsPlaceholderTab(
+            else -> AdminModerationTab(
                 state = state,
-                modifier = contentModifier
+                modifier = contentModifier,
+                onSelectSegment = viewModel::setModerationSegment,
+                onReportFilterChange = viewModel::setReportStatusFilter,
+                onProfileChangeFilterChange = viewModel::setProfileChangeStatusFilter,
+                onOpenReport = viewModel::openReportDetail,
+                onOpenProfileChange = viewModel::openProfileChangeDetail,
+                onModerateReport = viewModel::moderateReport,
+                onReviewProfileChange = viewModel::reviewProfileChange
             )
         }
+    }
+
+    if (showNotificationsDialog) {
+        NotificationsSheetDialog(
+            notifications = state.notifications,
+            onMarkRead = viewModel::markNotificationRead,
+            onMarkAllRead = viewModel::markAllNotificationsRead,
+            onDismiss = { showNotificationsDialog = false }
+        )
     }
 
     val selectedApp = state.selectedApplication
@@ -300,6 +343,7 @@ private fun AdminTopBar(
     state: AdminDashboardUiState,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
+    onOpenNotifications: () -> Unit,
     onOpenProfileChanges: () -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
     onLogout: () -> Unit
@@ -339,6 +383,10 @@ private fun AdminTopBar(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            NotificationBellButton(
+                unreadCount = state.unreadNotificationsCount,
+                onClick = onOpenNotifications
+            )
             IconButton(onClick = onRefresh, modifier = Modifier.size(36.dp)) {
                 Icon(Icons.Default.Refresh, contentDescription = "Muat ulang", tint = BrandNavy)
             }
@@ -362,6 +410,13 @@ private fun AdminTopBar(
                             onClick = {
                                 menuExpanded = false
                                 onOpenProfileChanges()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Notifikasi", color = TextDark, fontFamily = InterFontFamily, fontSize = 13.sp) },
+                            onClick = {
+                                menuExpanded = false
+                                onOpenNotifications()
                             }
                         )
                         DropdownMenuItem(
@@ -440,6 +495,7 @@ private fun AdminHomeTab(
     onOpenPendingVerifications: () -> Unit,
     onOpenApplication: (String) -> Unit,
     onOpenMonitoringActive: () -> Unit,
+    onOpenProfileChangesTab: () -> Unit,
     onOpenReportsTab: () -> Unit
 ) {
     val counts = state.counts
@@ -464,7 +520,7 @@ private fun AdminHomeTab(
                 count = counts.pendingProfileChangesCount,
                 label = "Perubahan Profil",
                 icon = Icons.Outlined.ListAlt,
-                onClick = onOpenReportsTab,
+                onClick = onOpenProfileChangesTab,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -1270,36 +1326,430 @@ private fun AdminOrderDetailView(
 }
 
 @Composable
-private fun AdminReportsPlaceholderTab(
+private fun AdminModerationTab(
     state: AdminDashboardUiState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSelectSegment: (Int) -> Unit,
+    onReportFilterChange: (String) -> Unit,
+    onProfileChangeFilterChange: (String) -> Unit,
+    onOpenReport: (String) -> Unit,
+    onOpenProfileChange: (String) -> Unit,
+    onModerateReport: (reportId: String, newStatus: String, adminNote: String?) -> Unit,
+    onReviewProfileChange: (requestId: String, decision: String, reason: String?) -> Unit
 ) {
+    val selectedReport = state.selectedReport
+    if (selectedReport != null) {
+        AdminReportDetailView(
+            report = selectedReport,
+            isBusy = state.isActionBusy,
+            modifier = modifier,
+            onModerateReport = onModerateReport
+        )
+        return
+    }
+
+    val selectedChange = state.selectedProfileChange
+    if (selectedChange != null) {
+        AdminProfileChangeDetailView(
+            request = selectedChange,
+            isBusy = state.isActionBusy,
+            modifier = modifier,
+            onReviewProfileChange = onReviewProfileChange
+        )
+        return
+    }
+
+    Column(modifier = modifier) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SurfaceWhite)
+                    .border(1.dp, BorderColor, RoundedCornerShape(12.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(
+                    0 to "Laporan Pengguna (${state.counts.newReportsCount})",
+                    1 to "Perubahan Profil (${state.counts.pendingProfileChangesCount})"
+                ).forEach { (index, label) ->
+                    val active = state.moderationTabSegment == index
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(if (active) PrimaryOrangeLight else Color.Transparent)
+                            .clickable { onSelectSegment(index) }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (active) PrimaryOrangeDark else TextMuted,
+                            fontFamily = InterFontFamily,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+
+            if (state.moderationTabSegment == 0) {
+                FilterPillRow(
+                    options = listOf(
+                        "ALL" to "Semua",
+                        "new" to "Baru",
+                        "in_review" to "Dalam Peninjauan",
+                        "resolved" to "Selesai",
+                        "rejected" to "Ditolak"
+                    ),
+                    selectedKey = state.reportStatusFilter,
+                    onSelect = onReportFilterChange
+                )
+            } else {
+                FilterPillRow(
+                    options = listOf(
+                        "ALL" to "Semua",
+                        "pending" to "Menunggu",
+                        "approved" to "Disetujui",
+                        "rejected" to "Ditolak"
+                    ),
+                    selectedKey = state.profileChangeStatusFilter,
+                    onSelect = onProfileChangeFilterChange
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (state.moderationTabSegment == 0) {
+                val filtered = state.filteredReports
+                if (filtered.isEmpty()) {
+                    AdminCard {
+                        Text("Belum ada laporan pengguna pada filter ini.", color = TextMuted, fontFamily = InterFontFamily, fontSize = 13.sp)
+                    }
+                } else {
+                    filtered.forEach { report ->
+                        AdminCard {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(report.reportCode, color = TextMuted, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                ModerationStatusPill(
+                                    label = reportStatusLabel(report.status),
+                                    statusKey = report.status
+                                )
+                            }
+                            Text(report.title, color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text("Pelapor: ${report.reporterName}", color = TextDark, fontFamily = InterFontFamily, fontSize = 12.sp)
+                            Text(
+                                text = "${report.orderCode}${if (report.partnerSummary.isNotBlank()) " · ${report.partnerSummary}" else ""} · ${formatOrderTimestamp(report.createdAt).ifBlank { "-" }}",
+                                color = TextMuted,
+                                fontFamily = InterFontFamily,
+                                fontSize = 11.sp
+                            )
+                            OutlinedButton(
+                                onClick = { onOpenReport(report.id) },
+                                border = BorderStroke(1.dp, BorderColor),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth().height(40.dp)
+                            ) {
+                                Text("Tinjau Laporan", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            } else {
+                val filtered = state.filteredProfileChanges
+                if (filtered.isEmpty()) {
+                    AdminCard {
+                        Text("Belum ada pengajuan perubahan profil pada filter ini.", color = TextMuted, fontFamily = InterFontFamily, fontSize = 13.sp)
+                    }
+                } else {
+                    filtered.forEach { req ->
+                        AdminCard {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(req.referenceCode, color = TextMuted, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                ModerationStatusPill(
+                                    label = profileChangeStatusLabel(req.status),
+                                    statusKey = req.status
+                                )
+                            }
+                            Text("${req.technicianName.ifBlank { req.shopName }} · ${req.shopName}", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(req.changeSummary, color = TextDark, fontFamily = InterFontFamily, fontSize = 13.sp)
+                            Text("Diajukan ${formatOrderTimestamp(req.createdAt).ifBlank { "-" }}", color = TextMuted, fontFamily = InterFontFamily, fontSize = 11.sp)
+                            OutlinedButton(
+                                onClick = { onOpenProfileChange(req.id) },
+                                border = BorderStroke(1.dp, BorderColor),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth().height(40.dp)
+                            ) {
+                                Text("Periksa Perubahan", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@Composable
+private fun AdminReportDetailView(
+    report: ServiceReportItem,
+    isBusy: Boolean,
+    modifier: Modifier = Modifier,
+    onModerateReport: (reportId: String, newStatus: String, adminNote: String?) -> Unit
+) {
+    var noteInput by remember(report.id, report.adminNote) { mutableStateOf(report.adminNote.orEmpty()) }
+    var rejectDialogOpen by remember { mutableStateOf(false) }
+
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Laporan & Perubahan Profil", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         AdminCard {
-            Text("Permintaan Perubahan Profil", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Text(
-                "${state.counts.pendingProfileChangesCount} pengajuan perubahan data teknisi aktif menunggu tinjauan.",
-                color = TextDark,
-                fontFamily = InterFontFamily,
-                fontSize = 13.sp
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(report.reportCode, color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                ModerationStatusPill(reportStatusLabel(report.status), report.status)
+            }
+            Text(report.title, color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text(report.description, color = TextDark, fontFamily = InterFontFamily, fontSize = 13.sp, lineHeight = 19.sp)
+            HorizontalDivider(color = BorderColor)
+            AdminInfoRow("Pelapor", report.reporterName)
+            AdminInfoRow("Pesanan terkait", "${report.orderCode}${if (report.partnerSummary.isNotBlank()) " · ${report.partnerSummary}" else ""}")
+            AdminInfoRow("Waktu masuk", formatOrderTimestamp(report.createdAt).ifBlank { "-" })
+        }
+
+        report.reportedMessageExcerpt?.takeIf { it.isNotBlank() }?.let { excerpt ->
+            AdminCard {
+                Text("Kutipan komunikasi dilaporkan", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("\"$excerpt\"", color = TextDark, fontFamily = InterFontFamily, fontSize = 12.sp, lineHeight = 18.sp)
+            }
+        }
+
+        AdminCard {
+            Text("Catatan administratif", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            OutlinedTextField(
+                value = noteInput,
+                onValueChange = { noteInput = it },
+                placeholder = { Text("Tulis catatan pemeriksaan atau penyelesaian (minimal 5 karakter untuk selesai/tolak)") },
+                minLines = 3,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
             )
         }
-        AdminCard {
-            Text("Laporan & Moderasi Pengguna", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Text(
-                "${state.counts.newReportsCount} laporan baru tercatat di database.",
-                color = TextDark,
-                fontFamily = InterFontFamily,
-                fontSize = 13.sp
-            )
+
+        if (report.status == "new") {
+            Button(
+                onClick = { onModerateReport(report.id, "in_review", noteInput.ifBlank { null }) },
+                enabled = !isBusy,
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().height(46.dp)
+            ) {
+                Text("Tandai Dalam Peninjauan", color = Color.White, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold)
+            }
         }
-        AdminNoticeBanner("Tindakan peninjauan perubahan profil, penyelesaian laporan pengguna, dan notifikasi admin dilanjutkan pada Milestone 4.")
+
+        if (report.status in setOf("new", "in_review")) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = { onModerateReport(report.id, "resolved", noteInput) },
+                    enabled = !isBusy,
+                    colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).height(44.dp)
+                ) {
+                    Text("Selesaikan Laporan", color = Color.White, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = { rejectDialogOpen = true },
+                    enabled = !isBusy,
+                    border = BorderStroke(1.dp, ErrorRed),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).height(44.dp)
+                ) {
+                    Text("Tolak Laporan", color = ErrorRed, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+
+    if (rejectDialogOpen) {
+        var rejectReason by remember { mutableStateOf(noteInput) }
+        AlertDialog(
+            onDismissRequest = { rejectDialogOpen = false },
+            containerColor = SurfaceWhite,
+            title = { Text("Tolak laporan ini?", color = BrandNavy, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Berikan alasan penolakan yang jelas untuk pelapor.", color = TextMuted, fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = rejectReason,
+                        onValueChange = { rejectReason = it },
+                        label = { Text("Alasan penolakan *") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
+                    onClick = {
+                        rejectDialogOpen = false
+                        onModerateReport(report.id, "rejected", rejectReason)
+                    }
+                ) {
+                    Text("Tolak Laporan", color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { rejectDialogOpen = false }) { Text("Batal", color = TextMuted) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AdminProfileChangeDetailView(
+    request: ProfileChangeRequestItem,
+    isBusy: Boolean,
+    modifier: Modifier = Modifier,
+    onReviewProfileChange: (requestId: String, decision: String, reason: String?) -> Unit
+) {
+    var rejectDialogOpen by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        AdminCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(request.referenceCode, color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                ModerationStatusPill(profileChangeStatusLabel(request.status), request.status)
+            }
+            Text("${request.technicianName.ifBlank { request.shopName }} · ${request.shopName}", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(request.changeSummary, color = TextDark, fontFamily = InterFontFamily, fontSize = 13.sp)
+            Text("Diajukan ${formatOrderTimestamp(request.createdAt).ifBlank { "-" }}", color = TextMuted, fontFamily = InterFontFamily, fontSize = 11.sp)
+        }
+
+        request.newValues.forEach { (key, newVal) ->
+            val oldVal = request.oldValues[key].orEmpty().ifBlank { "-" }
+            AdminCard {
+                Text(profileFieldDisplayName(key), color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                AdminInfoRow("Data saat ini", oldVal)
+                AdminInfoRow("Diajukan baru", newVal.ifBlank { "-" })
+            }
+        }
+
+        request.rejectionReason?.takeIf { it.isNotBlank() }?.let { reason ->
+            AdminNoticeBanner("Alasan penolakan: $reason", isWarning = true)
+        }
+
+        if (request.status.equals("pending", ignoreCase = true)) {
+            AdminNoticeBanner("Menyetujui perubahan akan langsung memperbarui profil publik mitra pada database.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = { onReviewProfileChange(request.id, "approved", null) },
+                    enabled = !isBusy,
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).height(46.dp)
+                ) {
+                    Text("Setujui Perubahan", color = Color.White, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = { rejectDialogOpen = true },
+                    enabled = !isBusy,
+                    border = BorderStroke(1.dp, ErrorRed),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).height(46.dp)
+                ) {
+                    Text("Tolak Perubahan", color = ErrorRed, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+
+    if (rejectDialogOpen) {
+        var rejectReason by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { rejectDialogOpen = false },
+            containerColor = SurfaceWhite,
+            title = { Text("Tolak perubahan profil?", color = BrandNavy, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Profil publik teknisi tetap memakai data lama hingga pengajuan disetujui.", color = TextMuted, fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = rejectReason,
+                        onValueChange = { rejectReason = it },
+                        label = { Text("Alasan penolakan *") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
+                    onClick = {
+                        rejectDialogOpen = false
+                        onReviewProfileChange(request.id, "rejected", rejectReason)
+                    }
+                ) {
+                    Text("Tolak Perubahan", color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { rejectDialogOpen = false }) { Text("Batal", color = TextMuted) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ModerationStatusPill(label: String, statusKey: String) {
+    val dark = AppThemeState.isDarkMode
+    val colors = when (statusKey.lowercase(Locale.US)) {
+        "approved", "resolved" -> StatusColors(
+            container = if (dark) Color(0xFF143322) else SuccessContainer,
+            content = if (dark) Color(0xFF4ADE80) else OnSuccessContainer
+        )
+        "rejected" -> StatusColors(
+            container = if (dark) Color(0xFF3B1818) else ErrorContainer,
+            content = if (dark) Color(0xFFF87171) else OnErrorContainer
+        )
+        else -> StatusColors(
+            container = if (dark) PrimaryOrangeLight else OrangeContainer,
+            content = if (dark) PrimaryOrangeDark else OnOrangeContainer
+        )
+    }
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(colors.container)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = label,
+            color = colors.content,
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp
+        )
     }
 }
 

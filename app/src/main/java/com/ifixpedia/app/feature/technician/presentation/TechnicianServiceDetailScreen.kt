@@ -54,7 +54,10 @@ import com.ifixpedia.app.domain.model.ServiceStatus
 import com.ifixpedia.app.feature.service_order.domain.model.formatOrderRupiah
 import com.ifixpedia.app.feature.service_order.domain.model.formatOrderTimestamp
 import com.ifixpedia.app.feature.service_order.presentation.CategoryBadge
+import com.ifixpedia.app.feature.service_order.presentation.MeetingOfferSectionCard
 import com.ifixpedia.app.feature.service_order.presentation.OrderStatusBadge
+import com.ifixpedia.app.feature.service_order.presentation.ProposeMeetingOfferDialog
+import com.ifixpedia.app.feature.service_order.presentation.ReportIssueDialog
 import com.ifixpedia.app.feature.service_order.presentation.ServiceProgressTimelineCard
 import com.ifixpedia.app.feature.service_order.presentation.formatEstimatedRange
 import com.ifixpedia.app.ui.theme.AppThemeState
@@ -82,6 +85,8 @@ fun TechnicianServiceDetailScreen(
     var rejectReason by remember { mutableStateOf("") }
     var noteDialogMode by remember { mutableStateOf<String?>(null) }
     var completionNoteInput by remember { mutableStateOf("") }
+    var showMeetingOfferDialog by remember { mutableStateOf(false) }
+    var showReportDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.loadOrder()
@@ -282,6 +287,15 @@ fun TechnicianServiceDetailScreen(
 
             ServiceProgressTimelineCard(order = order)
 
+            MeetingOfferSectionCard(
+                offer = state.meetingOffer,
+                orderStatus = order.status,
+                isClient = false,
+                isTechnician = true,
+                isBusy = state.isSubmittingAction,
+                onOpenProposeDialog = { showMeetingOfferDialog = true }
+            )
+
             // Context-sensitive technician actions
             when (order.status) {
                 ServiceStatus.PENDING -> {
@@ -437,6 +451,18 @@ fun TechnicianServiceDetailScreen(
                 }
             }
 
+            if (order.isChatActive) {
+                OutlinedButton(
+                    onClick = { showReportDialog = true },
+                    enabled = !state.isSubmittingAction,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, BorderColor),
+                    modifier = Modifier.fillMaxWidth().height(44.dp)
+                ) {
+                    Text("Laporkan Kendala Servis", color = BrandNavy, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+            }
+
             Spacer(Modifier.height(12.dp))
         }
     }
@@ -555,6 +581,31 @@ fun TechnicianServiceDetailScreen(
                 ) {
                     Text("Batal", color = TextMuted)
                 }
+            }
+        )
+    }
+
+    val activeOrder = state.order
+    if (showMeetingOfferDialog && activeOrder != null) {
+        ProposeMeetingOfferDialog(
+            initialLocation = activeOrder.shopAddress ?: activeOrder.shopName,
+            isBusy = state.isSubmittingAction,
+            onDismiss = { showMeetingOfferDialog = false },
+            onSubmit = { date, time, location, note ->
+                showMeetingOfferDialog = false
+                viewModel.proposeMeetingOffer(date, time, location, note)
+            }
+        )
+    }
+
+    if (showReportDialog && activeOrder != null) {
+        ReportIssueDialog(
+            orderCode = activeOrder.orderCode,
+            isBusy = state.isSubmittingAction,
+            onDismiss = { showReportDialog = false },
+            onSubmit = { title, desc, excerpt ->
+                showReportDialog = false
+                viewModel.submitReport(title, desc, excerpt)
             }
         )
     }

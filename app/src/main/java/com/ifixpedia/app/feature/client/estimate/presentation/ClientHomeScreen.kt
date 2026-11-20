@@ -76,10 +76,13 @@ import com.ifixpedia.app.R
 import com.ifixpedia.app.domain.model.DeviceCategory
 import com.ifixpedia.app.domain.model.Estimation
 import com.ifixpedia.app.feature.auth.presentation.TermsAndPrivacyDialog
+import com.ifixpedia.app.feature.service_order.domain.model.AppNotificationItem
 import com.ifixpedia.app.feature.service_order.domain.model.OrderFilterGroup
 import com.ifixpedia.app.feature.service_order.domain.model.ServiceOrder
 import com.ifixpedia.app.feature.service_order.domain.model.formatOrderRupiah
 import com.ifixpedia.app.feature.service_order.domain.model.formatOrderTimestamp
+import com.ifixpedia.app.feature.service_order.presentation.NotificationBellButton
+import com.ifixpedia.app.feature.service_order.presentation.NotificationsSheetDialog
 import com.ifixpedia.app.feature.service_order.presentation.OrderStatusBadge
 import com.ifixpedia.app.ui.theme.AppThemeState
 import com.ifixpedia.app.ui.theme.BackgroundLight
@@ -130,9 +133,12 @@ fun ClientHomeScreen(
     onLoggedOut: () -> Unit,
     initialSelectedTab: Int = 0,
     serviceOrders: List<ServiceOrder> = emptyList(),
+    notifications: List<AppNotificationItem> = emptyList(),
     isLoadingOrders: Boolean = false,
     onRefreshOrders: () -> Unit = {},
-    onOpenServiceDetail: (String) -> Unit = {}
+    onOpenServiceDetail: (String) -> Unit = {},
+    onMarkNotificationRead: (String) -> Unit = {},
+    onMarkAllNotificationsRead: () -> Unit = {}
 ) {
     ClientSystemBars()
     val state by viewModel.state.collectAsState()
@@ -141,6 +147,7 @@ fun ClientHomeScreen(
     var showHelpDialog by remember { mutableStateOf(false) }
     var showTermsDialog by remember { mutableStateOf(false) }
     var showNotifDialog by remember { mutableStateOf(false) }
+    var showNotificationsSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.loadHomeData()
@@ -225,13 +232,9 @@ fun ClientHomeScreen(
                         fontSize = 18.sp
                     )
                 }
-                Icon(
-                    painter = painterResource(R.drawable.section00_bell),
-                    contentDescription = "Notifikasi",
-                    tint = TextMuted,
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clickable { showNotifDialog = true }
+                NotificationBellButton(
+                    unreadCount = notifications.count { !it.isRead },
+                    onClick = { showNotificationsSheet = true }
                 )
             }
             HorizontalDivider(color = BorderColor, thickness = 1.dp)
@@ -352,6 +355,15 @@ fun ClientHomeScreen(
 
     if (showTermsDialog) {
         TermsAndPrivacyDialog(onDismiss = { showTermsDialog = false })
+    }
+
+    if (showNotificationsSheet) {
+        NotificationsSheetDialog(
+            notifications = notifications,
+            onMarkRead = onMarkNotificationRead,
+            onMarkAllRead = onMarkAllNotificationsRead,
+            onDismiss = { showNotificationsSheet = false }
+        )
     }
 
     if (showNotifDialog) {

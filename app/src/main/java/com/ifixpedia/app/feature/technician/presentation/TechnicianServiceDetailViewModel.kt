@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ifixpedia.app.feature.service_order.data.ServiceOrderRepository
+import com.ifixpedia.app.feature.service_order.domain.model.MeetingOffer
 import com.ifixpedia.app.feature.service_order.domain.model.ServiceOrder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +19,7 @@ import javax.inject.Inject
 
 data class TechnicianServiceDetailUiState(
     val order: ServiceOrder? = null,
+    val meetingOffer: MeetingOffer? = null,
     val isLoading: Boolean = true,
     val isSubmittingAction: Boolean = false,
     val error: String? = null,
@@ -48,11 +50,20 @@ class TechnicianServiceDetailViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, error = null) }
             runCatching {
-                withContext(Dispatchers.IO) { repository.getOrderById(orderId) }
-            }.onSuccess { order ->
+                withContext(Dispatchers.IO) {
+                    val order = repository.getOrderById(orderId)
+                    val offer = if (order != null && order.isChatActive) {
+                        runCatching { repository.getLatestMeetingOffer(orderId) }.getOrNull()
+                    } else {
+                        null
+                    }
+                    order to offer
+                }
+            }.onSuccess { (order, offer) ->
                 _state.update {
                     it.copy(
                         order = order,
+                        meetingOffer = offer,
                         isLoading = false,
                         error = if (order == null) "Pesanan servis tidak ditemukan." else null
                     )
@@ -107,6 +118,23 @@ class TechnicianServiceDetailViewModel @Inject constructor(
         }
     }
 
+    fun proposeMeetingOffer(
+        meetingDate: String,
+        meetingTime: String,
+        locationText: String,
+        note: String?
+    ) {
+        runAction("Usulan jadwal pertemuan dikirim ke klien.") {
+            repository.createMeetingOffer(orderId, meetingDate, meetingTime, locationText, note)
+        }
+    }
+
+    fun submitReport(title: String, description: String, excerpt: String?) {
+        runAction("Laporan kendala terkirim dan akan ditinjau admin.") {
+            repository.createServiceReport(orderId, title, description, excerpt)
+        }
+    }
+
     private fun runAction(
         successMessage: String,
         onSuccess: () -> Unit = {},
@@ -118,9 +146,17 @@ class TechnicianServiceDetailViewModel @Inject constructor(
             try {
                 withContext(Dispatchers.IO) { block() }
                 val refreshed = withContext(Dispatchers.IO) { repository.getOrderById(orderId) }
+                val offer = if (refreshed != null && refreshed.isChatActive) {
+                    withContext(Dispatchers.IO) {
+                        runCatching { repository.getLatestMeetingOffer(orderId) }.getOrNull()
+                    }
+                } else {
+                    _state.value.meetingOffer
+                }
                 _state.update {
                     it.copy(
                         order = refreshed ?: it.order,
+                        meetingOffer = offer,
                         isSubmittingAction = false,
                         actionSuccessMessage = successMessage
                     )

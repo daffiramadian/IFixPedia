@@ -69,13 +69,21 @@ import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.ifixpedia.app.R
 import com.ifixpedia.app.domain.model.ServiceStatus
+import com.ifixpedia.app.feature.service_order.domain.model.ProfileChangeRequestItem
 import com.ifixpedia.app.feature.service_order.domain.model.ServiceOrder
 import com.ifixpedia.app.feature.service_order.domain.model.TechnicianOwnProfile
 import com.ifixpedia.app.feature.service_order.domain.model.formatOrderRupiah
 import com.ifixpedia.app.feature.service_order.domain.model.formatOrderTimestamp
+import com.ifixpedia.app.feature.service_order.domain.model.formatSpecializationSelection
+import com.ifixpedia.app.feature.service_order.domain.model.parseSpecializationSelection
+import com.ifixpedia.app.feature.service_order.domain.model.profileChangeStatusLabel
+import com.ifixpedia.app.feature.service_order.domain.model.profileFieldDisplayName
 import com.ifixpedia.app.feature.service_order.presentation.CategoryBadge
+import com.ifixpedia.app.feature.service_order.presentation.NotificationBellButton
+import com.ifixpedia.app.feature.service_order.presentation.NotificationsSheetDialog
 import com.ifixpedia.app.feature.service_order.presentation.OrderStatusBadge
 import com.ifixpedia.app.feature.service_order.presentation.formatEstimatedRange
+import androidx.compose.material3.FilterChip
 import com.ifixpedia.app.ui.theme.AppThemeState
 import com.ifixpedia.app.ui.theme.BackgroundLight
 import com.ifixpedia.app.ui.theme.BorderColor
@@ -119,6 +127,8 @@ fun TechnicianMainScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var rejectTargetOrderId by remember { mutableStateOf<String?>(null) }
     var rejectReasonInput by remember { mutableStateOf("") }
+    var showNotificationsDialog by remember { mutableStateOf(false) }
+    var showProfileChangeDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.refresh()
@@ -189,6 +199,11 @@ fun TechnicianMainScreen(
                     )
                 }
 
+                NotificationBellButton(
+                    unreadCount = state.unreadNotificationsCount,
+                    onClick = { showNotificationsDialog = true }
+                )
+
                 IconButton(onClick = { viewModel.refresh() }) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
@@ -234,7 +249,12 @@ fun TechnicianMainScreen(
                 )
                 else -> TechnicianProfileTab(
                     profile = state.profile,
+                    latestProfileChange = state.latestProfileChangeRequest,
+                    hasPendingChange = state.hasPendingProfileChange,
+                    error = state.error,
+                    infoMessage = state.infoMessage,
                     isDarkMode = state.isDarkMode,
+                    onRequestProfileChange = { showProfileChangeDialog = true },
                     onToggleDarkMode = viewModel::toggleDarkMode,
                     onLogout = { viewModel.logout(onLoggedOut) }
                 )
@@ -297,6 +317,39 @@ fun TechnicianMainScreen(
                 ) {
                     Text("Batal", color = TextMuted)
                 }
+            }
+        )
+    }
+
+    if (showNotificationsDialog) {
+        NotificationsSheetDialog(
+            notifications = state.notifications,
+            onMarkRead = viewModel::markNotificationRead,
+            onMarkAllRead = viewModel::markAllNotificationsRead,
+            onDismiss = { showNotificationsDialog = false }
+        )
+    }
+
+    val currentProfile = state.profile
+    if (showProfileChangeDialog && currentProfile != null) {
+        EditProfileRequestDialog(
+            profile = currentProfile,
+            isBusy = state.isActionBusy,
+            error = state.error,
+            onDismiss = {
+                showProfileChangeDialog = false
+                viewModel.clearMessages()
+            },
+            onSubmit = { shopName, bio, specialization, address, experienceLabel, serviceHours ->
+                viewModel.submitProfileChangeRequest(
+                    shopName = shopName,
+                    bio = bio,
+                    specialization = specialization,
+                    address = address,
+                    experienceLabel = experienceLabel,
+                    serviceHours = serviceHours,
+                    onSubmitted = { showProfileChangeDialog = false }
+                )
             }
         )
     }
@@ -858,7 +911,12 @@ private fun TechnicianActiveServicesTab(
 @Composable
 private fun TechnicianProfileTab(
     profile: TechnicianOwnProfile?,
+    latestProfileChange: ProfileChangeRequestItem?,
+    hasPendingChange: Boolean,
+    error: String?,
+    infoMessage: String?,
     isDarkMode: Boolean,
+    onRequestProfileChange: () -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
     onLogout: () -> Unit
 ) {
@@ -869,6 +927,25 @@ private fun TechnicianProfileTab(
             .padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        error?.let { msg ->
+            Surface(
+                color = if (AppThemeState.isDarkMode) Color(0xFF3B1818) else Color(0xFFFEF2F2),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(msg, color = ErrorRed, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+            }
+        }
+        infoMessage?.let { msg ->
+            Surface(
+                color = if (AppThemeState.isDarkMode) Color(0xFF143322) else Color(0xFFF0FDF4),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(msg, color = SuccessGreen, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+            }
+        }
+
         Surface(
             color = SurfaceWhite,
             shape = RoundedCornerShape(16.dp),
@@ -912,11 +989,81 @@ private fun TechnicianProfileTab(
 
                 HorizontalDivider(color = BorderColor, thickness = 1.dp)
                 ProfileMetaRow("Spesialisasi", profile?.specialization?.ifBlank { "-" } ?: "-")
+                ProfileMetaRow("Pengalaman", profile?.experienceLabel?.ifBlank { "-" } ?: "-")
                 ProfileMetaRow("Alamat", profile?.address?.ifBlank { "-" } ?: "-")
                 ProfileMetaRow("Jam layanan", profile?.serviceHours?.ifBlank { "-" } ?: "-")
                 ProfileMetaRow("Email", profile?.email?.ifBlank { "-" } ?: "-")
                 ProfileMetaRow("Telepon", profile?.phone?.ifBlank { "-" } ?: "-")
             }
+        }
+
+        if (latestProfileChange != null) {
+            Surface(
+                color = SurfaceWhite,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, BorderColor),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Status Perubahan Profil", color = BrandNavy, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        val isApproved = latestProfileChange.status.equals("approved", ignoreCase = true)
+                        val isRejected = latestProfileChange.status.equals("rejected", ignoreCase = true)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    when {
+                                        isApproved -> if (AppThemeState.isDarkMode) Color(0xFF143322) else Color(0xFFF0FDF4)
+                                        isRejected -> if (AppThemeState.isDarkMode) Color(0xFF3B1818) else Color(0xFFFEF2F2)
+                                        else -> PrimaryOrangeLight
+                                    }
+                                )
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = profileChangeStatusLabel(latestProfileChange.status),
+                                color = when {
+                                    isApproved -> SuccessGreen
+                                    isRejected -> ErrorRed
+                                    else -> PrimaryOrangeDark
+                                },
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                    Text(latestProfileChange.changeSummary, color = TextDark, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    latestProfileChange.newValues.forEach { (key, value) ->
+                        ProfileMetaRow(profileFieldDisplayName(key), value)
+                    }
+                    if (!latestProfileChange.rejectionReason.isNullOrBlank()) {
+                        Text(
+                            text = "Catatan admin: ${latestProfileChange.rejectionReason}",
+                            color = ErrorRed,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        Button(
+            onClick = onRequestProfileChange,
+            enabled = profile != null && !hasPendingChange,
+            colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp)
+        ) {
+            Text(
+                text = if (hasPendingChange) "Pengajuan Perubahan Sedang Ditinjau" else "Ajukan Perubahan Profil",
+                color = Color.White,
+                fontWeight = FontWeight.Bold
+            )
         }
 
         Surface(
@@ -962,7 +1109,7 @@ private fun TechnicianProfileTab(
                 modifier = Modifier.size(18.dp)
             )
             Text(
-                text = "Perubahan profil mitra aktif memerlukan peninjauan admin (akan dibuka lewat Pengajuan Perubahan Profil).",
+                text = "Profil publik tetap memakai data yang disetujui hingga pengajuan perubahan profil diterima admin.",
                 color = PrimaryOrangeDark,
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
@@ -979,6 +1126,119 @@ private fun TechnicianProfileTab(
             Text("Keluar dari Akun", color = ErrorRed, fontWeight = FontWeight.Bold)
         }
     }
+}
+
+@Composable
+private fun EditProfileRequestDialog(
+    profile: TechnicianOwnProfile,
+    isBusy: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onSubmit: (
+        shopName: String,
+        bio: String,
+        specialization: String,
+        address: String,
+        experienceLabel: String,
+        serviceHours: String
+    ) -> Unit
+) {
+    val (initLaptop, initHp) = parseSpecializationSelection(profile.specialization)
+    var shopName by remember(profile.id) { mutableStateOf(profile.shopName) }
+    var bio by remember(profile.id) { mutableStateOf(profile.bio) }
+    var experienceLabel by remember(profile.id) { mutableStateOf(profile.experienceLabel.orEmpty()) }
+    var address by remember(profile.id) { mutableStateOf(profile.address.orEmpty()) }
+    var serviceHours by remember(profile.id) { mutableStateOf(profile.serviceHours.orEmpty()) }
+    var laptopSelected by remember(profile.id) { mutableStateOf(initLaptop) }
+    var hpSelected by remember(profile.id) { mutableStateOf(initHp) }
+
+    AlertDialog(
+        onDismissRequest = { if (!isBusy) onDismiss() },
+        containerColor = SurfaceWhite,
+        title = { Text("Ajukan Perubahan Profil", color = BrandNavy, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = shopName,
+                    onValueChange = { shopName = it },
+                    label = { Text("Nama bengkel") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = bio,
+                    onValueChange = { bio = it },
+                    label = { Text("Deskripsi profesional") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = experienceLabel,
+                    onValueChange = { experienceLabel = it },
+                    label = { Text("Pengalaman") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = laptopSelected,
+                        onClick = { laptopSelected = !laptopSelected },
+                        label = { Text("Servis Laptop") }
+                    )
+                    FilterChip(
+                        selected = hpSelected,
+                        onClick = { hpSelected = !hpSelected },
+                        label = { Text("Servis HP") }
+                    )
+                }
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { address = it },
+                    label = { Text("Alamat bengkel") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = serviceHours,
+                    onValueChange = { serviceHours = it },
+                    label = { Text("Jam layanan") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                error?.let {
+                    Text(it, color = ErrorRed, fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isBusy,
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange),
+                onClick = {
+                    onSubmit(
+                        shopName,
+                        bio,
+                        formatSpecializationSelection(laptopSelected, hpSelected),
+                        address,
+                        experienceLabel,
+                        serviceHours
+                    )
+                }
+            ) {
+                Text(if (isBusy) "Mengirim..." else "Ajukan Perubahan", color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isBusy) {
+                Text("Batal", color = TextMuted)
+            }
+        }
+    )
 }
 
 @Composable

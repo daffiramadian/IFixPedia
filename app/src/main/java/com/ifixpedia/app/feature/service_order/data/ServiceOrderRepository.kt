@@ -6,11 +6,20 @@ import com.ifixpedia.app.domain.model.ServiceStatus
 import com.ifixpedia.app.domain.model.VerificationStatus
 import com.ifixpedia.app.feature.chat.data.remote.dto.ChatRoomInfoDto
 import com.ifixpedia.app.feature.service_order.domain.model.AdminTechnicianApplication
+import com.ifixpedia.app.feature.service_order.domain.model.AppNotificationItem
+import com.ifixpedia.app.feature.service_order.domain.model.MeetingOffer
 import com.ifixpedia.app.feature.service_order.domain.model.OrderReviewSummary
+import com.ifixpedia.app.feature.service_order.domain.model.ProfileChangeDiff
+import com.ifixpedia.app.feature.service_order.domain.model.ProfileChangeRequestItem
 import com.ifixpedia.app.feature.service_order.domain.model.ServiceOrder
+import com.ifixpedia.app.feature.service_order.domain.model.ServiceReportItem
 import com.ifixpedia.app.feature.service_order.domain.model.TechnicianOwnProfile
 import com.ifixpedia.app.feature.service_order.domain.model.TechnicianRegistrationDraft
+import com.ifixpedia.app.feature.service_order.domain.model.validateAdminReportModeration
 import com.ifixpedia.app.feature.service_order.domain.model.validateAdminVerificationDecision
+import com.ifixpedia.app.feature.service_order.domain.model.validateMeetingOfferInput
+import com.ifixpedia.app.feature.service_order.domain.model.validateProfileChangeReview
+import com.ifixpedia.app.feature.service_order.domain.model.validateReportSubmission
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
@@ -19,6 +28,8 @@ import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.Locale
@@ -139,6 +150,95 @@ private data class TechnicianPrivateRowDto(
     @SerialName("ktp_number") val ktpNumber: String = "",
     @SerialName("ktp_photo_path") val ktpPhotoPath: String = "",
     @SerialName("selfie_path") val selfiePath: String = ""
+)
+
+@Serializable
+private data class MeetingOfferRowDto(
+    val id: String,
+    @SerialName("service_request_id") val serviceRequestId: String,
+    @SerialName("proposed_by") val proposedBy: String,
+    @SerialName("meeting_date") val meetingDate: String,
+    @SerialName("meeting_time") val meetingTime: String,
+    @SerialName("location_text") val locationText: String,
+    val note: String? = null,
+    val status: String = "pending",
+    @SerialName("responded_at") val respondedAt: String? = null,
+    @SerialName("created_at") val createdAt: String? = null
+)
+
+@Serializable
+private data class MeetingOfferInsertDto(
+    @SerialName("service_request_id") val serviceRequestId: String,
+    @SerialName("proposed_by") val proposedBy: String,
+    @SerialName("meeting_date") val meetingDate: String,
+    @SerialName("meeting_time") val meetingTime: String,
+    @SerialName("location_text") val locationText: String,
+    val note: String? = null,
+    val status: String = "pending"
+)
+
+@Serializable
+private data class ProfileChangeRequestRowDto(
+    val id: String,
+    @SerialName("technician_id") val technicianId: String,
+    @SerialName("change_summary") val changeSummary: String,
+    @SerialName("old_values") val oldValues: JsonObject = JsonObject(emptyMap()),
+    @SerialName("new_values") val newValues: JsonObject = JsonObject(emptyMap()),
+    val status: String = "pending",
+    @SerialName("rejection_reason") val rejectionReason: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("reviewed_at") val reviewedAt: String? = null
+)
+
+@Serializable
+private data class ProfileChangeRequestInsertDto(
+    @SerialName("technician_id") val technicianId: String,
+    @SerialName("change_summary") val changeSummary: String,
+    @SerialName("old_values") val oldValues: JsonObject,
+    @SerialName("new_values") val newValues: JsonObject,
+    val status: String = "pending"
+)
+
+@Serializable
+private data class ServiceReportRowDto(
+    val id: String,
+    @SerialName("service_request_id") val serviceRequestId: String,
+    @SerialName("reporter_id") val reporterId: String,
+    val title: String,
+    val description: String,
+    @SerialName("reported_message_excerpt") val reportedMessageExcerpt: String? = null,
+    val status: String = "new",
+    @SerialName("admin_note") val adminNote: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("reviewed_at") val reviewedAt: String? = null
+)
+
+@Serializable
+private data class ServiceReportInsertDto(
+    @SerialName("service_request_id") val serviceRequestId: String,
+    @SerialName("reporter_id") val reporterId: String,
+    val title: String,
+    val description: String,
+    @SerialName("reported_message_excerpt") val reportedMessageExcerpt: String? = null,
+    val status: String = "new"
+)
+
+@Serializable
+private data class ServiceRequestPartnerRefDto(
+    val id: String,
+    @SerialName("technician_id") val technicianId: String
+)
+
+@Serializable
+private data class NotificationRowDto(
+    val id: String,
+    val category: String = "servis",
+    val title: String,
+    val body: String,
+    @SerialName("related_entity_type") val relatedEntityType: String? = null,
+    @SerialName("related_entity_id") val relatedEntityId: String? = null,
+    @SerialName("is_read") val isRead: Boolean = false,
+    @SerialName("created_at") val createdAt: String? = null
 )
 
 @Singleton
@@ -525,6 +625,323 @@ class ServiceOrderRepository @Inject constructor(
             }
         )
     }
+
+    suspend fun getLatestMeetingOffer(serviceRequestId: String): MeetingOffer? {
+        if (serviceRequestId.isBlank()) return null
+        requireUserId()
+        val row = supabase.from("meeting_offers").select {
+            filter { eq("service_request_id", serviceRequestId) }
+            order("created_at", Order.DESCENDING)
+            limit(1)
+        }.decodeSingleOrNull<MeetingOfferRowDto>() ?: return null
+        return MeetingOffer(
+            id = row.id,
+            serviceRequestId = row.serviceRequestId,
+            proposedBy = row.proposedBy,
+            meetingDate = row.meetingDate,
+            meetingTime = row.meetingTime,
+            locationText = row.locationText,
+            note = row.note,
+            status = row.status,
+            respondedAt = row.respondedAt,
+            createdAt = row.createdAt
+        )
+    }
+
+    suspend fun createMeetingOffer(
+        serviceRequestId: String,
+        meetingDate: String,
+        meetingTime: String,
+        locationText: String,
+        note: String?
+    ) {
+        require(serviceRequestId.isNotBlank()) { "ID pesanan tidak valid." }
+        val validationError = validateMeetingOfferInput(meetingDate, meetingTime, locationText)
+        require(validationError == null) { validationError!! }
+        val uid = requireUserId()
+
+        supabase.from("meeting_offers").insert(
+            MeetingOfferInsertDto(
+                serviceRequestId = serviceRequestId,
+                proposedBy = uid,
+                meetingDate = meetingDate.trim(),
+                meetingTime = meetingTime.trim(),
+                locationText = locationText.trim(),
+                note = note?.trim()?.takeIf { it.isNotBlank() },
+                status = "pending"
+            )
+        )
+    }
+
+    suspend fun respondToMeetingOffer(offerId: String, decision: String) {
+        require(offerId.isNotBlank()) { "ID usulan pertemuan tidak valid." }
+        val normalized = decision.trim().lowercase(Locale.US)
+        require(normalized in setOf("accepted", "rejected")) { "Keputusan pertemuan tidak valid." }
+        requireUserId()
+
+        val updated = supabase.from("meeting_offers").update(
+            {
+                set("status", normalized)
+            }
+        ) {
+            select(columns = Columns.list("id"))
+            filter { eq("id", offerId) }
+        }.decodeList<UpdatedOrderIdDto>()
+
+        check(updated.isNotEmpty()) {
+            "Gagal memperbarui status usulan pertemuan."
+        }
+    }
+
+    suspend fun getMyProfileChangeRequests(): List<ProfileChangeRequestItem> {
+        val uid = requireUserId()
+        val rows = supabase.from("profile_change_requests").select {
+            filter { eq("technician_id", uid) }
+            order("created_at", Order.DESCENDING)
+        }.decodeList<ProfileChangeRequestRowDto>()
+        return rows.map { row -> row.toDomain() }
+    }
+
+    suspend fun submitProfileChangeRequest(diff: ProfileChangeDiff) {
+        require(diff.newValues.isNotEmpty()) { "Belum ada perubahan data yang diajukan." }
+        val uid = requireUserId()
+        supabase.from("profile_change_requests").insert(
+            ProfileChangeRequestInsertDto(
+                technicianId = uid,
+                changeSummary = diff.changeSummary,
+                oldValues = buildJsonObject {
+                    diff.oldValues.forEach { (k, v) -> put(k, v) }
+                },
+                newValues = buildJsonObject {
+                    diff.newValues.forEach { (k, v) -> put(k, v) }
+                },
+                status = "pending"
+            )
+        )
+    }
+
+    suspend fun getAdminProfileChangeRequests(): List<ProfileChangeRequestItem> {
+        requireUserId()
+        val rows = supabase.from("profile_change_requests").select {
+            order("created_at", Order.DESCENDING)
+        }.decodeList<ProfileChangeRequestRowDto>()
+        if (rows.isEmpty()) return emptyList()
+
+        val techIds = rows.map { it.technicianId }.distinct()
+        val profileMap = runCatching {
+            supabase.from("profiles").select {
+                filter { isIn("id", techIds) }
+            }.decodeList<ProfileDto>().associateBy { it.id }
+        }.getOrDefault(emptyMap())
+        val shopMap = runCatching {
+            supabase.from("technicians").select(
+                columns = Columns.list("id", "shop_name", "address")
+            ) {
+                filter { isIn("id", techIds) }
+            }.decodeList<TechnicianShopSummaryDto>().associateBy { it.id }
+        }.getOrDefault(emptyMap())
+
+        return rows.map { row ->
+            val shopName = shopMap[row.technicianId]?.shopName.orEmpty()
+            val techName = profileMap[row.technicianId]?.fullName?.ifBlank { shopName } ?: shopName
+            row.toDomain(technicianName = techName, shopName = shopName)
+        }
+    }
+
+    suspend fun reviewProfileChangeRequest(
+        requestId: String,
+        decision: String,
+        reason: String? = null
+    ) {
+        require(requestId.isNotBlank()) { "ID pengajuan perubahan profil tidak valid." }
+        val error = validateProfileChangeReview(decision, reason)
+        require(error == null) { error!! }
+        requireUserId()
+
+        val cleanReason = reason?.trim()?.takeIf { it.isNotBlank() }
+        supabase.postgrest.rpc(
+            function = "review_profile_change",
+            parameters = buildJsonObject {
+                put("p_request_id", requestId)
+                put("p_decision", decision.trim().lowercase(Locale.US))
+                if (cleanReason != null) put("p_reason", cleanReason)
+            }
+        )
+    }
+
+    suspend fun createServiceReport(
+        serviceRequestId: String,
+        title: String,
+        description: String,
+        excerpt: String?
+    ) {
+        require(serviceRequestId.isNotBlank()) { "ID pesanan tidak valid." }
+        val validationError = validateReportSubmission(title, description)
+        require(validationError == null) { validationError!! }
+        val uid = requireUserId()
+
+        supabase.from("reports").insert(
+            ServiceReportInsertDto(
+                serviceRequestId = serviceRequestId,
+                reporterId = uid,
+                title = title.trim(),
+                description = description.trim(),
+                reportedMessageExcerpt = excerpt?.trim()?.takeIf { it.isNotBlank() },
+                status = "new"
+            )
+        )
+    }
+
+    suspend fun getAdminReports(): List<ServiceReportItem> {
+        requireUserId()
+        val rows = supabase.from("reports").select {
+            order("created_at", Order.DESCENDING)
+        }.decodeList<ServiceReportRowDto>()
+        if (rows.isEmpty()) return emptyList()
+
+        val reporterIds = rows.map { it.reporterId }.distinct()
+        val requestIds = rows.map { it.serviceRequestId }.distinct()
+
+        val profileMap = runCatching {
+            supabase.from("profiles").select {
+                filter { isIn("id", reporterIds) }
+            }.decodeList<ProfileDto>().associateBy { it.id }
+        }.getOrDefault(emptyMap())
+
+        val requestRefs = runCatching {
+            supabase.from("service_requests").select(
+                columns = Columns.list("id", "technician_id")
+            ) {
+                filter { isIn("id", requestIds) }
+            }.decodeList<ServiceRequestPartnerRefDto>().associateBy { it.id }
+        }.getOrDefault(emptyMap())
+
+        val techIds = requestRefs.values.map { it.technicianId }.distinct()
+        val shopMap = if (techIds.isNotEmpty()) {
+            runCatching {
+                supabase.from("technicians").select(
+                    columns = Columns.list("id", "shop_name", "address")
+                ) {
+                    filter { isIn("id", techIds) }
+                }.decodeList<TechnicianShopSummaryDto>().associateBy { it.id }
+            }.getOrDefault(emptyMap())
+        } else {
+            emptyMap()
+        }
+
+        return rows.map { row ->
+            val reporterName = profileMap[row.reporterId]?.fullName?.takeIf { it.isNotBlank() } ?: "Pengguna"
+            val techId = requestRefs[row.serviceRequestId]?.technicianId
+            val shopName = techId?.let { shopMap[it]?.shopName }.orEmpty()
+            ServiceReportItem(
+                id = row.id,
+                serviceRequestId = row.serviceRequestId,
+                reporterId = row.reporterId,
+                reporterName = reporterName,
+                partnerSummary = shopName,
+                title = row.title,
+                description = row.description,
+                reportedMessageExcerpt = row.reportedMessageExcerpt,
+                status = row.status,
+                adminNote = row.adminNote,
+                createdAt = row.createdAt,
+                reviewedAt = row.reviewedAt
+            )
+        }
+    }
+
+    suspend fun updateAdminReportStatus(
+        reportId: String,
+        newStatus: String,
+        adminNote: String?
+    ) {
+        require(reportId.isNotBlank()) { "ID laporan tidak valid." }
+        val validationError = validateAdminReportModeration(newStatus, adminNote)
+        require(validationError == null) { validationError!! }
+        requireUserId()
+
+        val cleanNote = adminNote?.trim()?.takeIf { it.isNotBlank() }
+        val updated = supabase.from("reports").update(
+            {
+                set("status", newStatus.trim().lowercase(Locale.US))
+                if (cleanNote != null) set("admin_note", cleanNote)
+            }
+        ) {
+            select(columns = Columns.list("id"))
+            filter { eq("id", reportId) }
+        }.decodeList<UpdatedOrderIdDto>()
+
+        check(updated.isNotEmpty()) {
+            "Status laporan tidak dapat diperbarui."
+        }
+    }
+
+    suspend fun getMyNotifications(): List<AppNotificationItem> {
+        val uid = requireUserId()
+        val rows = supabase.from("notifications").select {
+            filter { eq("user_id", uid) }
+            order("created_at", Order.DESCENDING)
+            limit(50)
+        }.decodeList<NotificationRowDto>()
+        return rows.map { row ->
+            AppNotificationItem(
+                id = row.id,
+                category = row.category,
+                title = row.title,
+                body = row.body,
+                relatedEntityType = row.relatedEntityType,
+                relatedEntityId = row.relatedEntityId,
+                isRead = row.isRead,
+                createdAt = row.createdAt
+            )
+        }
+    }
+
+    suspend fun markNotificationRead(notificationId: String) {
+        if (notificationId.isBlank()) return
+        val uid = requireUserId()
+        supabase.from("notifications").update(
+            {
+                set("is_read", true)
+            }
+        ) {
+            filter {
+                eq("id", notificationId)
+                eq("user_id", uid)
+            }
+        }
+    }
+
+    suspend fun markAllNotificationsRead() {
+        val uid = requireUserId()
+        supabase.from("notifications").update(
+            {
+                set("is_read", true)
+            }
+        ) {
+            filter {
+                eq("user_id", uid)
+                eq("is_read", false)
+            }
+        }
+    }
+
+    private fun ProfileChangeRequestRowDto.toDomain(
+        technicianName: String = "",
+        shopName: String = ""
+    ): ProfileChangeRequestItem = ProfileChangeRequestItem(
+        id = id,
+        technicianId = technicianId,
+        technicianName = technicianName,
+        shopName = shopName,
+        changeSummary = changeSummary,
+        oldValues = oldValues.mapValues { (_, v) -> (v as? JsonPrimitive)?.content ?: v.toString() },
+        newValues = newValues.mapValues { (_, v) -> (v as? JsonPrimitive)?.content ?: v.toString() },
+        status = status,
+        rejectionReason = rejectionReason,
+        createdAt = createdAt,
+        reviewedAt = reviewedAt
+    )
 
     suspend fun cancelOrder(orderId: String, reason: String? = null) {
         updateOrderStatus(

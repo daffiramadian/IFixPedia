@@ -354,3 +354,194 @@ fun filterAdminOrders(
         ).any { field -> field.contains(cleanQuery, ignoreCase = true) }
     }
 }
+
+/** Usulan jadwal pertemuan berbasis teks antara teknisi dan klien pada status price_agreed. */
+data class MeetingOffer(
+    val id: String,
+    val serviceRequestId: String,
+    val proposedBy: String,
+    val meetingDate: String,
+    val meetingTime: String,
+    val locationText: String,
+    val note: String? = null,
+    val status: String = "pending",
+    val respondedAt: String? = null,
+    val createdAt: String? = null
+)
+
+fun meetingOfferStatusLabel(status: String): String = when (status.lowercase(Locale.US)) {
+    "pending" -> "Menunggu Konfirmasi Klien"
+    "accepted" -> "Jadwal Disepakati"
+    "rejected" -> "Perlu Diskusi Ulang"
+    else -> status
+}
+
+fun validateMeetingOfferInput(
+    meetingDate: String,
+    meetingTime: String,
+    locationText: String
+): String? {
+    if (meetingDate.trim().length < 4) return "Tanggal pertemuan wajib diisi (contoh: 22 Nov 2026)."
+    if (meetingTime.trim().length < 4) return "Waktu pertemuan wajib diisi (contoh: 10.00 WIB)."
+    if (locationText.trim().length < 5) return "Lokasi atau alamat pertemuan wajib diisi (minimal 5 karakter)."
+    return null
+}
+
+/** Pengajuan perubahan profil mitra aktif yang memerlukan moderasi admin. */
+data class ProfileChangeRequestItem(
+    val id: String,
+    val referenceCode: String = "UPD-${id.take(6).uppercase(Locale.US)}",
+    val technicianId: String,
+    val technicianName: String = "",
+    val shopName: String = "",
+    val changeSummary: String,
+    val oldValues: Map<String, String> = emptyMap(),
+    val newValues: Map<String, String> = emptyMap(),
+    val status: String = "pending",
+    val rejectionReason: String? = null,
+    val createdAt: String? = null,
+    val reviewedAt: String? = null
+)
+
+fun profileChangeStatusLabel(status: String): String = when (status.lowercase(Locale.US)) {
+    "pending" -> "Menunggu Persetujuan"
+    "approved" -> "Disetujui"
+    "rejected" -> "Ditolak"
+    else -> status
+}
+
+fun profileFieldDisplayName(key: String): String = when (key) {
+    "shop_name" -> "Nama bengkel"
+    "bio" -> "Deskripsi profesional"
+    "specialization" -> "Spesialisasi"
+    "address" -> "Alamat bengkel"
+    "experience_label" -> "Pengalaman"
+    "service_hours" -> "Jam layanan"
+    else -> key
+}
+
+data class ProfileChangeDiff(
+    val changeSummary: String,
+    val oldValues: Map<String, String>,
+    val newValues: Map<String, String>
+)
+
+fun buildProfileChangeDiff(
+    current: TechnicianOwnProfile,
+    shopName: String,
+    bio: String,
+    specialization: String,
+    address: String,
+    experienceLabel: String,
+    serviceHours: String
+): ProfileChangeDiff {
+    val candidates = listOf(
+        Triple("shop_name", current.shopName.trim(), shopName.trim()),
+        Triple("bio", current.bio.trim(), bio.trim()),
+        Triple("specialization", current.specialization.trim(), specialization.trim()),
+        Triple("address", current.address.orEmpty().trim(), address.trim()),
+        Triple("experience_label", current.experienceLabel.orEmpty().trim(), experienceLabel.trim()),
+        Triple("service_hours", current.serviceHours.orEmpty().trim(), serviceHours.trim())
+    )
+    val oldMap = linkedMapOf<String, String>()
+    val newMap = linkedMapOf<String, String>()
+    candidates.forEach { (key, oldVal, newVal) ->
+        if (oldVal != newVal) {
+            oldMap[key] = oldVal
+            newMap[key] = newVal
+        }
+    }
+    val summary = if (newMap.isEmpty()) {
+        ""
+    } else {
+        "Perubahan " + newMap.keys.joinToString(", ") { profileFieldDisplayName(it).lowercase(Locale.US) }
+    }
+    return ProfileChangeDiff(changeSummary = summary, oldValues = oldMap, newValues = newMap)
+}
+
+fun validateProfileChangeDiff(
+    diff: ProfileChangeDiff,
+    shopName: String,
+    bio: String,
+    specialization: String,
+    address: String,
+    experienceLabel: String,
+    serviceHours: String
+): String? {
+    if (shopName.trim().length < 3) return "Nama bengkel minimal 3 karakter."
+    if (bio.trim().length < 10) return "Deskripsi profesional minimal 10 karakter."
+    if (specialization.trim().isBlank()) return "Spesialisasi wajib diisi."
+    if (address.trim().length < 8) return "Alamat bengkel minimal 8 karakter."
+    if (experienceLabel.trim().isBlank()) return "Pengalaman wajib diisi."
+    if (serviceHours.trim().isBlank()) return "Jam layanan wajib diisi."
+    if (diff.newValues.isEmpty()) return "Belum ada perubahan data dibanding profil saat ini."
+    return null
+}
+
+fun validateProfileChangeReview(decision: String, reason: String?): String? {
+    val norm = decision.trim().lowercase(Locale.US)
+    if (norm !in setOf("approved", "rejected")) return "Keputusan harus approved atau rejected."
+    if (norm == "rejected" && reason?.trim().orEmpty().length < 5) {
+        return "Alasan penolakan perubahan profil wajib diisi (minimal 5 karakter)."
+    }
+    return null
+}
+
+/** Laporan kendala servis yang dikirim klien/teknisi dan ditinjau admin. */
+data class ServiceReportItem(
+    val id: String,
+    val reportCode: String = "LAP-${id.take(6).uppercase(Locale.US)}",
+    val serviceRequestId: String,
+    val orderCode: String = "IFX-${serviceRequestId.take(6).uppercase(Locale.US)}",
+    val reporterId: String,
+    val reporterName: String = "Pengguna",
+    val partnerSummary: String = "",
+    val title: String,
+    val description: String,
+    val reportedMessageExcerpt: String? = null,
+    val status: String = "new",
+    val adminNote: String? = null,
+    val createdAt: String? = null,
+    val reviewedAt: String? = null
+)
+
+fun reportStatusLabel(status: String): String = when (status.lowercase(Locale.US)) {
+    "new" -> "Baru"
+    "in_review" -> "Dalam Peninjauan"
+    "resolved" -> "Selesai"
+    "rejected" -> "Ditolak"
+    else -> status
+}
+
+fun validateReportSubmission(title: String, description: String): String? {
+    if (title.trim().length < 4) return "Judul kendala wajib diisi (minimal 4 karakter)."
+    if (description.trim().length < 10) return "Deskripsi kendala wajib diisi (minimal 10 karakter)."
+    return null
+}
+
+fun validateAdminReportModeration(newStatus: String, adminNote: String?): String? {
+    val norm = newStatus.trim().lowercase(Locale.US)
+    if (norm !in setOf("in_review", "resolved", "rejected")) {
+        return "Status tindak lanjut laporan tidak valid."
+    }
+    val cleanNote = adminNote?.trim().orEmpty()
+    if (norm == "rejected" && cleanNote.length < 5) {
+        return "Alasan penolakan laporan wajib diisi (minimal 5 karakter)."
+    }
+    if (norm == "resolved" && cleanNote.length < 5) {
+        return "Catatan penyelesaian laporan wajib diisi (minimal 5 karakter)."
+    }
+    return null
+}
+
+/** Notifikasi in-app dari tabel public.notifications. */
+data class AppNotificationItem(
+    val id: String,
+    val category: String,
+    val title: String,
+    val body: String,
+    val relatedEntityType: String? = null,
+    val relatedEntityId: String? = null,
+    val isRead: Boolean = false,
+    val createdAt: String? = null
+)
