@@ -31,11 +31,11 @@ import com.ifixpedia.app.feature.client.estimate.presentation.ClientHomeScreen
 import com.ifixpedia.app.feature.client.estimate.presentation.DeviceProblemScreen
 import com.ifixpedia.app.feature.client.estimate.presentation.EstimateResultScreen
 import com.ifixpedia.app.feature.client.estimate.presentation.EstimateViewModel
+import com.ifixpedia.app.feature.map.presentation.ClientTechnicianMapScreen
+import com.ifixpedia.app.feature.map.presentation.TechnicianMapViewModel
+import com.ifixpedia.app.feature.map.presentation.TechnicianLocationPickerScreen
 import com.ifixpedia.app.feature.client.estimate.presentation.PhotoContactScreen
 import com.ifixpedia.app.feature.client.technician_profile.presentation.TechnicianProfileScreen
-import com.ifixpedia.app.feature.map.presentation.ClientTechnicianMapScreen
-import com.ifixpedia.app.feature.map.presentation.TechnicianLocationPickerScreen
-import com.ifixpedia.app.feature.map.presentation.TechnicianMapViewModel
 import com.ifixpedia.app.feature.onboarding.presentation.OnboardingScreen
 import com.ifixpedia.app.feature.onboarding.presentation.RoleSelectionScreen
 import com.ifixpedia.app.feature.onboarding.presentation.SplashScreen
@@ -397,6 +397,7 @@ fun AppNavGraph(
                     viewModel = hiltViewModel(),
                     distanceKm = backStackEntry.arguments?.getString("distanceKm")?.toDoubleOrNull(),
                     onBackClick = { navController.popBackStack() },
+                    // Return to the map's explicit preview; this does not create a service request.
                     onBookClick = {
                         if (navController.previousBackStackEntry != null) {
                             navController.previousBackStackEntry?.savedStateHandle
