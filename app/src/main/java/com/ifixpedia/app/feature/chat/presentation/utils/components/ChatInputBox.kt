@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,14 +23,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.ifixpedia.app.ui.theme.IFixPediaTheme
+import com.ifixpedia.app.feature.chat.presentation.utils.icons.PriceOfferIcon
 
 @Composable
-fun ChatInputBox(
+fun ChatInputBoxClient(
     value: String,
     onValueChange: (String) -> Unit,
     onSendClick: () -> Unit,
@@ -51,7 +52,40 @@ fun ChatInputBox(
         Spacer(modifier = Modifier.width(8.dp))
 
         SendButton(
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier.size(44.dp),
+            onClick = onSendClick
+        )
+    }
+}
+
+@Composable
+fun ChatInputBoxTechnician(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onSendClick: () -> Unit,
+    onPriceProposalClick: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        MakePriceProposal(onClick = onPriceProposalClick, enabled = enabled)
+        Spacer(modifier = Modifier.width(8.dp))
+        InputBox(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier
+                .weight(1f)
+        )
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        SendButton(
+            modifier = Modifier.size(44.dp),
             onClick = onSendClick
         )
     }
@@ -68,6 +102,7 @@ fun InputBox(
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = modifier
+            .defaultMinSize(minHeight = 44.dp)
             .background(
                 color = MaterialTheme.colorScheme.surface,
                 shape = inputShape
@@ -77,7 +112,7 @@ fun InputBox(
                 color = MaterialTheme.colorScheme.outline,
                 shape = inputShape
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         if (value.isEmpty()) {
             Text(
@@ -123,14 +158,32 @@ fun SendButton(
     }
 }
 
-@Preview(showBackground = true)
 @Composable
-private fun ChatInputBoxPreview() {
-    IFixPediaTheme {
-        ChatInputBox(
-            value = "",
-            onValueChange = {},
-            onSendClick = {}
-        )
+private fun MakePriceProposal(
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(8.dp)
+            .alpha(if (enabled) 1f else 0.4f)
+    ) {
+        PriceOfferIcon()
     }
 }
+
+//@Preview(showBackground = true)
+//@Composable
+//private fun ChatInputBoxPreview() {
+//    IFixPediaTheme {
+//        ChatInputBoxTechnician(
+//            value = "",
+//            onValueChange = {},
+//            onSendClick = {},
+//            onPriceProposalClick = {}
+//        )
+//    }
+//}

@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -38,7 +37,6 @@ import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Route
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -85,6 +83,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ifixpedia.app.R
 import com.ifixpedia.app.domain.model.DeviceCategory
+import com.ifixpedia.app.domain.model.Estimation
 import com.ifixpedia.app.domain.model.Role
 import com.ifixpedia.app.feature.client.technician_profile.domain.model.TechnicianProfile
 import com.ifixpedia.app.feature.client.technician_profile.presentation.TechnicianInfoCard
@@ -190,6 +189,9 @@ fun ClientTechnicianMapScreen(
     onNavigateHomeTab: (Int) -> Unit,
     onEditShopLocation: (technicianId: String, mode: String) -> Unit,
     onOpenTechnicianProfile: (technicianId: String, distanceKm: Double) -> Unit,
+    currentEstimation: Estimation? = null,
+    fallbackDescription: String? = null,
+    onOpenRoomChat: (chatId: String) -> Unit = {},
     requestedBookingPreviewId: String? = null,
     onBookingPreviewHandled: () -> Unit = {}
 ) {
@@ -606,20 +608,53 @@ fun ClientTechnicianMapScreen(
 
     if (showTechnicianConfirmation && selectedTechnician != null) {
         AlertDialog(
-            onDismissRequest = { showTechnicianConfirmation = false },
+            onDismissRequest = {
+                if (!mapState.isCreatingServiceRequest) {
+                    showTechnicianConfirmation = false
+                }
+            },
             containerColor = SurfaceWhite,
             title = { Text("Pilih ${selectedTechnician.shopName}?") },
             text = {
-                Text("Pilihan ini hanya pratinjau. Permintaan servis belum dibuat dari layar peta.")
+                Text("Buat permintaan servis dan buka ruang chat dengan ${selectedTechnician.shopName}?")
             },
             confirmButton = {
-                TextButton(onClick = {
-                    showTechnicianConfirmation = false
-                    scope.launch { snackbarHostState.showSnackbar("${selectedTechnician.shopName} dipilih untuk pratinjau.") }
-                }) { Text("Pilih", color = PrimaryOrange, fontWeight = FontWeight.SemiBold) }
+                TextButton(
+                    enabled = !mapState.isCreatingServiceRequest,
+                    onClick = {
+                        if (mapState.isCreatingServiceRequest) return@TextButton
+                        val chosen = selectedTechnician
+                        scope.launch {
+                            val result = viewModel.createServiceRequest(
+                                technicianId = chosen.id,
+                                category = selectedCategory,
+                                description = fallbackDescription,
+                                estimation = currentEstimation
+                            )
+                            result.onSuccess { chatId ->
+                                showTechnicianConfirmation = false
+                                onOpenRoomChat(chatId)
+                            }.onFailure { error ->
+                                showTechnicianConfirmation = false
+                                snackbarHostState.showSnackbar(
+                                    error.message ?: "Gagal membuat permintaan servis."
+                                )
+                            }
+                        }
+                    }
+                ) {
+                    Text(
+                        text = if (mapState.isCreatingServiceRequest) "Memproses..." else "Pilih",
+                        color = PrimaryOrange,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             },
             dismissButton = {
-                TextButton(onClick = { showTechnicianConfirmation = false }) { Text("Batal", color = TextMuted) }
+                TextButton(
+                    enabled = !mapState.isCreatingServiceRequest,
+                    onClick = { showTechnicianConfirmation = false }
+                ) { Text("Batal", color = TextMuted) }
             }
         )
     }

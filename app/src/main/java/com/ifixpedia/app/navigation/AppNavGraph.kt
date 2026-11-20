@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -24,7 +25,8 @@ import com.ifixpedia.app.feature.auth.presentation.AuthViewModel
 import com.ifixpedia.app.feature.auth.presentation.ForgotPasswordScreen
 import com.ifixpedia.app.feature.auth.presentation.LoginScreen
 import com.ifixpedia.app.feature.auth.presentation.RegisterScreen
-import com.ifixpedia.app.feature.chat.presentation.screens.RoomChatRoute
+import com.ifixpedia.app.feature.chat.navigation.chatGraph
+import com.ifixpedia.app.feature.chat.navigation.navigateToRoomChat
 import com.ifixpedia.app.feature.client.estimate.presentation.ClientHomeScreen
 import com.ifixpedia.app.feature.client.estimate.presentation.DeviceProblemScreen
 import com.ifixpedia.app.feature.client.estimate.presentation.EstimateResultScreen
@@ -70,14 +72,11 @@ object AppRoutes {
         return "client/technician/${Uri.encode(technicianId)}$distance"
     }
     fun shopLocationPicker(technicianId: String, mode: String): String = "map/location-picker/$technicianId/$mode"
-
-    // Chat
-    const val ROOM_CHAT = "room_chat"
 }
 
-object Screen {
-    const val ROOM_CHAT = AppRoutes.ROOM_CHAT
-    const val STORAGE_TEST = "storage_test"
+fun NavController.navigateToTechnicianProfile(id: String, distanceKm: Double? = null) {
+    val distance = distanceKm?.let { "?distanceKm=$it" }.orEmpty()
+    navigate("client/technician/${Uri.encode(id)}$distance")
 }
 
 private const val SLIDE_MS = 300
@@ -86,7 +85,8 @@ private const val SLIDE_MS = 300
 fun AppNavGraph(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
-    startDestination: String = if (BuildConfig.DEBUG && BuildConfig.MAP_TEST_MODE) AppRoutes.CLIENT_GRAPH else AppRoutes.SPLASH
+    startDestination: String = if (BuildConfig.DEBUG && BuildConfig.MAP_TEST_MODE) AppRoutes.CLIENT_GRAPH else AppRoutes.SPLASH,
+    onBookTechnician: (String) -> Unit = {}
 ) {
     NavHost(
         navController = navController,
@@ -345,6 +345,8 @@ fun AppNavGraph(
                     navController.getBackStackEntry(AppRoutes.CLIENT_GRAPH)
                 }
                 val mapViewModel: TechnicianMapViewModel = hiltViewModel(parentEntry)
+                val estimateViewModel: EstimateViewModel = hiltViewModel(parentEntry)
+                val estimateState by estimateViewModel.state.collectAsState()
                 val requestedBookingPreviewId by backStackEntry.savedStateHandle
                     .getStateFlow<String?>("requested_booking_preview", null)
                     .collectAsState()
@@ -353,15 +355,28 @@ fun AppNavGraph(
                     viewModel = mapViewModel,
                     onBack = { navController.popBackStack() },
                     onNavigateHomeTab = { tab ->
-                        navController.getBackStackEntry(AppRoutes.CLIENT_HOME)
-                            .savedStateHandle["map_return_tab"] = tab
-                        navController.popBackStack(AppRoutes.CLIENT_HOME, inclusive = false)
+                        val homeEntry = runCatching {
+                            navController.getBackStackEntry(AppRoutes.CLIENT_HOME)
+                        }.getOrNull()
+                        if (homeEntry != null) {
+                            homeEntry.savedStateHandle["map_return_tab"] = tab
+                            navController.popBackStack(AppRoutes.CLIENT_HOME, inclusive = false)
+                        } else {
+                            navController.navigate(AppRoutes.CLIENT_HOME) {
+                                popUpTo(AppRoutes.CLIENT_GRAPH) { inclusive = false }
+                            }
+                        }
                     },
                     onEditShopLocation = { technicianId, mode ->
                         navController.navigate(AppRoutes.shopLocationPicker(technicianId, mode))
                     },
                     onOpenTechnicianProfile = { technicianId, distanceKm ->
                         navController.navigate(AppRoutes.clientTechnicianProfile(technicianId, distanceKm))
+                    },
+                    currentEstimation = estimateState.currentEstimation,
+                    fallbackDescription = estimateState.description,
+                    onOpenRoomChat = { chatId ->
+                        navController.navigateToRoomChat(chatId)
                     },
                     requestedBookingPreviewId = requestedBookingPreviewId,
                     onBookingPreviewHandled = {
@@ -384,9 +399,13 @@ fun AppNavGraph(
                     onBackClick = { navController.popBackStack() },
                     // Return to the map's explicit preview; this does not create a service request.
                     onBookClick = {
-                        navController.previousBackStackEntry?.savedStateHandle
-                            ?.set("requested_booking_preview", technicianId)
-                        navController.popBackStack()
+                        if (navController.previousBackStackEntry != null) {
+                            navController.previousBackStackEntry?.savedStateHandle
+                                ?.set("requested_booking_preview", technicianId)
+                            navController.popBackStack()
+                        } else {
+                            onBookTechnician(technicianId)
+                        }
                     }
                 )
             }
@@ -411,14 +430,6 @@ fun AppNavGraph(
             }
         }
 
-        composable(
-            route = AppRoutes.ROOM_CHAT,
-            enterTransition = { slideInHorizontally(tween(SLIDE_MS)) { it } },
-            popEnterTransition = { slideInHorizontally(tween(SLIDE_MS)) { -it } }
-        ) {
-            RoomChatRoute(
-                onBackClick = { navController.popBackStack() }
-            )
-        }
+        chatGraph(navController = navController)
     }
 }
