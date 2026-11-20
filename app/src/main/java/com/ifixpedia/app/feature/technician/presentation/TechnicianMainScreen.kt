@@ -1,8 +1,15 @@
 package com.ifixpedia.app.feature.technician.presentation
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +35,8 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,12 +69,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.ifixpedia.app.R
@@ -83,6 +97,11 @@ import com.ifixpedia.app.feature.service_order.presentation.NotificationBellButt
 import com.ifixpedia.app.feature.service_order.presentation.NotificationsSheetDialog
 import com.ifixpedia.app.feature.service_order.presentation.OrderStatusBadge
 import com.ifixpedia.app.feature.service_order.presentation.formatEstimatedRange
+import com.ifixpedia.app.feature.map.presentation.CameraRequest
+import com.ifixpedia.app.feature.map.presentation.MapLibreSurface
+import com.ifixpedia.app.feature.map.presentation.MapPoint
+import com.ifixpedia.app.feature.map.presentation.requestDeviceLocation
+import com.ifixpedia.app.feature.map.presentation.reverseGeocodePoint
 import androidx.compose.material3.FilterChip
 import com.ifixpedia.app.ui.theme.AppThemeState
 import com.ifixpedia.app.ui.theme.BackgroundLight
@@ -98,6 +117,8 @@ import com.ifixpedia.app.ui.theme.SurfaceWhite
 import com.ifixpedia.app.ui.theme.TextDark
 import com.ifixpedia.app.ui.theme.TextMuted
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 private fun TechnicianSystemBars() {
@@ -340,7 +361,7 @@ fun TechnicianMainScreen(
                 showProfileChangeDialog = false
                 viewModel.clearMessages()
             },
-            onSubmit = { shopName, bio, specialization, address, experienceLabel, serviceHours ->
+            onSubmit = { shopName, bio, specialization, address, experienceLabel, serviceHours, latitude, longitude ->
                 viewModel.submitProfileChangeRequest(
                     shopName = shopName,
                     bio = bio,
@@ -348,6 +369,8 @@ fun TechnicianMainScreen(
                     address = address,
                     experienceLabel = experienceLabel,
                     serviceHours = serviceHours,
+                    latitude = latitude,
+                    longitude = longitude,
                     onSubmitted = { showProfileChangeDialog = false }
                 )
             }
@@ -1140,7 +1163,9 @@ private fun EditProfileRequestDialog(
         specialization: String,
         address: String,
         experienceLabel: String,
-        serviceHours: String
+        serviceHours: String,
+        latitude: Double,
+        longitude: Double
     ) -> Unit
 ) {
     val (initLaptop, initHp) = parseSpecializationSelection(profile.specialization)
@@ -1149,8 +1174,46 @@ private fun EditProfileRequestDialog(
     var experienceLabel by remember(profile.id) { mutableStateOf(profile.experienceLabel.orEmpty()) }
     var address by remember(profile.id) { mutableStateOf(profile.address.orEmpty()) }
     var serviceHours by remember(profile.id) { mutableStateOf(profile.serviceHours.orEmpty()) }
+    var latitude by remember(profile.id) { mutableStateOf(profile.latitude) }
+    var longitude by remember(profile.id) { mutableStateOf(profile.longitude) }
+    var mapPickerOpen by remember(profile.id) { mutableStateOf(false) }
+    var pendingMapPoint by remember(profile.id) { mutableStateOf(MapPoint(profile.latitude, profile.longitude)) }
+    var pickerCameraTarget by remember(profile.id) { mutableStateOf(MapPoint(profile.latitude, profile.longitude)) }
+    var pickerCameraRequestId by remember(profile.id) { mutableIntStateOf(1) }
+    var pickerZoomLevel by remember(profile.id) { mutableStateOf(13.8) }
+    var pickerAddress by remember(profile.id) { mutableStateOf<String?>(null) }
     var laptopSelected by remember(profile.id) { mutableStateOf(initLaptop) }
     var hpSelected by remember(profile.id) { mutableStateOf(initHp) }
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val centerPickerOnDeviceLocation: suspend () -> Unit = {
+        val location = requestDeviceLocation(context)
+        if (location == null) {
+            Toast.makeText(context, "Lokasi perangkat belum tersedia. Pastikan layanan lokasi aktif.", Toast.LENGTH_SHORT).show()
+        } else {
+            val point = MapPoint(location.latitude, location.longitude)
+            pendingMapPoint = point
+            pickerCameraTarget = point
+            pickerZoomLevel = maxOf(pickerZoomLevel, 15.5)
+            pickerAddress = null
+            pickerCameraRequestId++
+        }
+    }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        if (permissions.values.any { it }) {
+            coroutineScope.launch { centerPickerOnDeviceLocation() }
+        } else {
+            Toast.makeText(context, "Izin lokasi ditolak.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LaunchedEffect(mapPickerOpen, pendingMapPoint) {
+        if (!mapPickerOpen) return@LaunchedEffect
+        delay(600)
+        pickerAddress = reverseGeocodePoint(context, pendingMapPoint)
+    }
 
     AlertDialog(
         onDismissRequest = { if (!isBusy) onDismiss() },
@@ -1203,6 +1266,28 @@ private fun EditProfileRequestDialog(
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
+                OutlinedButton(
+                    onClick = {
+                        pendingMapPoint = MapPoint(latitude, longitude)
+                        pickerCameraTarget = pendingMapPoint
+                        pickerCameraRequestId = 1
+                        pickerZoomLevel = 13.8
+                        pickerAddress = null
+                        mapPickerOpen = true
+                    },
+                    enabled = !isBusy,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, PrimaryOrange),
+                    modifier = Modifier.fillMaxWidth().height(44.dp)
+                ) {
+                    Icon(Icons.Outlined.Place, contentDescription = null, tint = PrimaryOrange, modifier = Modifier.size(16.dp))
+                    Text("  Pilih titik di peta", color = BrandNavy, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                }
+                Text(
+                    "Koordinat saat ini: ${String.format(Locale.US, "%.5f, %.5f", latitude, longitude)}",
+                    color = TextMuted,
+                    fontSize = 11.sp
+                )
                 OutlinedTextField(
                     value = serviceHours,
                     onValueChange = { serviceHours = it },
@@ -1226,7 +1311,9 @@ private fun EditProfileRequestDialog(
                         formatSpecializationSelection(laptopSelected, hpSelected),
                         address,
                         experienceLabel,
-                        serviceHours
+                        serviceHours,
+                        latitude,
+                        longitude
                     )
                 }
             ) {
@@ -1239,6 +1326,145 @@ private fun EditProfileRequestDialog(
             }
         }
     )
+
+    if (mapPickerOpen) {
+        Dialog(
+            onDismissRequest = { mapPickerOpen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(modifier = Modifier.fillMaxSize().background(BackgroundLight)) {
+                MapLibreSurface(
+                    modifier = Modifier.fillMaxSize(),
+                    initialCenter = pendingMapPoint,
+                    technicians = emptyList(),
+                    selectedTechnicianId = null,
+                    clientLocation = null,
+                    route = emptyList(),
+                    cameraRequest = CameraRequest(pickerCameraRequestId, pickerCameraTarget, pickerZoomLevel),
+                    selectableCenter = true,
+                    prioritizeTouchGestures = true,
+                    onCenterSettled = {
+                        if (pendingMapPoint != it) {
+                            pendingMapPoint = it
+                            pickerAddress = null
+                        }
+                    }
+                )
+
+                Row(
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(shape = CircleShape, color = SurfaceWhite, border = BorderStroke(1.dp, BorderColor)) {
+                        IconButton(onClick = { mapPickerOpen = false }, modifier = Modifier.size(46.dp)) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = BrandNavy)
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(18.dp),
+                        color = SurfaceWhite,
+                        border = BorderStroke(1.dp, BorderColor)
+                    ) {
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text("Titik bengkel", color = TextMuted, fontSize = 10.sp)
+                            Text(
+                                pickerAddress ?: String.format(Locale.US, "%.5f, %.5f", pendingMapPoint.latitude, pendingMapPoint.longitude),
+                                color = TextDark,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                String.format(Locale.US, "%.5f, %.5f", pendingMapPoint.latitude, pendingMapPoint.longitude),
+                                color = TextMuted,
+                                fontSize = 10.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 250.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Surface(shape = CircleShape, color = SurfaceWhite, border = BorderStroke(1.dp, BorderColor), shadowElevation = 4.dp) {
+                        IconButton(
+                            onClick = {
+                                val fineGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                val coarseGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                if (fineGranted || coarseGranted) {
+                                    coroutineScope.launch { centerPickerOnDeviceLocation() }
+                                } else {
+                                    locationPermissionLauncher.launch(
+                                        arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+                                    )
+                                }
+                            },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(Icons.Outlined.MyLocation, contentDescription = "Lokasi saya", tint = BrandNavy, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Column(
+                        modifier = Modifier.width(40.dp).clip(RoundedCornerShape(10.dp)).background(SurfaceWhite)
+                            .border(1.dp, BorderColor, RoundedCornerShape(10.dp)),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        IconButton(
+                            onClick = {
+                                pickerCameraTarget = pendingMapPoint
+                                pickerZoomLevel = (pickerZoomLevel + 1.0).coerceAtMost(19.0)
+                                pickerCameraRequestId++
+                            },
+                            modifier = Modifier.size(38.dp)
+                        ) { Text("+", color = TextDark, fontSize = 18.sp) }
+                        HorizontalDivider(color = BorderColor)
+                        IconButton(
+                            onClick = {
+                                pickerCameraTarget = pendingMapPoint
+                                pickerZoomLevel = (pickerZoomLevel - 1.0).coerceAtLeast(4.0)
+                                pickerCameraRequestId++
+                            },
+                            modifier = Modifier.size(38.dp)
+                        ) { Text("−", color = TextDark, fontSize = 18.sp) }
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                    shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                    color = SurfaceWhite,
+                    shadowElevation = 12.dp
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(Modifier.align(Alignment.CenterHorizontally).width(38.dp).height(4.dp).clip(CircleShape).background(BorderColor))
+                        Text("Konfirmasi titik bengkel", color = BrandNavy, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Button(
+                            onClick = {
+                                latitude = pendingMapPoint.latitude
+                                longitude = pendingMapPoint.longitude
+                                pickerAddress?.let { address = it }
+                                mapPickerOpen = false
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange),
+                            modifier = Modifier.fillMaxWidth().height(50.dp)
+                        ) {
+                            Text("Gunakan titik ini", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
