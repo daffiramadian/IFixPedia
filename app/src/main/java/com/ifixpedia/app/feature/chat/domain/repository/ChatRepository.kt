@@ -2,6 +2,7 @@ package com.ifixpedia.app.feature.chat.domain.repository
 
 import com.ifixpedia.app.feature.chat.domain.models.ChatRoomInfo
 import com.ifixpedia.app.feature.chat.domain.models.Message
+import com.ifixpedia.app.feature.chat.domain.models.OfferStatus
 import kotlinx.coroutines.flow.Flow
 
 interface ChatRepository {

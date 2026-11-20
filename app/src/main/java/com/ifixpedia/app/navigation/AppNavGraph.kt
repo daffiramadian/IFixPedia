@@ -88,7 +88,7 @@ fun AppNavGraph(
     startDestination: String = if (BuildConfig.DEBUG && BuildConfig.MAP_TEST_MODE) AppRoutes.CLIENT_GRAPH else AppRoutes.SPLASH,
     onBookTechnician: (String) -> Unit = {}
 ) {
-    NavHost(
+    NavHost (
         navController = navController,
         startDestination = startDestination,
         modifier = modifier,
