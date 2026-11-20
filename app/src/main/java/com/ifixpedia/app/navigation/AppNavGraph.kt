@@ -43,8 +43,8 @@ import com.ifixpedia.app.feature.onboarding.presentation.WelcomeScreen
 import com.ifixpedia.app.feature.service_order.presentation.AdminPlaceholderScreen
 import com.ifixpedia.app.feature.service_order.presentation.ClientOrdersViewModel
 import com.ifixpedia.app.feature.service_order.presentation.ClientServiceDetailScreen
-import com.ifixpedia.app.feature.service_order.presentation.TechnicianGatePlaceholderScreen
 import com.ifixpedia.app.feature.technician.presentation.TechnicianMainScreen
+import com.ifixpedia.app.feature.technician.presentation.TechnicianOnboardingScreen
 import com.ifixpedia.app.feature.technician.presentation.TechnicianServiceDetailScreen
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -519,14 +519,11 @@ fun AppNavGraph(
             arguments = listOf(navArgument("status") { type = NavType.StringType })
         ) { backStackEntry ->
             val authViewModel: AuthViewModel = hiltViewModel()
-            TechnicianGatePlaceholderScreen(
-                status = backStackEntry.arguments?.getString("status").orEmpty(),
-                onRefreshStatus = {
-                    authViewModel.refreshCurrentUserRoute { route ->
-                        val target = route ?: AppRoutes.WELCOME
-                        navController.navigate(target) {
-                            popUpTo(0) { inclusive = true }
-                        }
+            TechnicianOnboardingScreen(
+                initialStatus = backStackEntry.arguments?.getString("status").orEmpty(),
+                onNavigateToTechnicianHome = {
+                    navController.navigate(AppRoutes.TECHNICIAN_GRAPH) {
+                        popUpTo(0) { inclusive = true }
                     }
                 },
                 onLogout = {

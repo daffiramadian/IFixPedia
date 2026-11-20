@@ -214,7 +214,7 @@ fun ClientHomeScreen(
                     )
                     Text(
                         text = when {
-                            selectedTab == 1 -> "Riwayat Servis"
+                            selectedTab == 1 -> "Riwayat"
                             selectedTab == 2 && isEditingProfile -> "Edit profil"
                             selectedTab == 2 -> "Profil"
                             else -> "Beranda"
@@ -865,6 +865,7 @@ private fun HistoryTabContent(
     onOpenEstimationResult: (Estimation) -> Unit,
     onCreateNew: () -> Unit
 ) {
+    var selectedSection by remember { mutableIntStateOf(0) }
     val filters = remember { listOf("Semua", "Menunggu", "Berlangsung", "Selesai") }
     var selectedFilter by remember { mutableStateOf("Semua") }
     val visibleOrders = remember(serviceOrders, selectedFilter) {
@@ -874,9 +875,6 @@ private fun HistoryTabContent(
             "Selesai" -> serviceOrders.filter { it.filterGroup == OrderFilterGroup.FINISHED }
             else -> serviceOrders
         }
-    }
-    val visibleEstimations = remember(history, selectedFilter) {
-        if (selectedFilter == "Semua") history else emptyList()
     }
 
     Column(
@@ -893,7 +891,7 @@ private fun HistoryTabContent(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Riwayat Servis",
+                    text = if (selectedSection == 0) "Riwayat Servis" else "Riwayat Estimasi AI",
                     color = BrandNavy,
                     fontFamily = InterFontFamily,
                     fontWeight = FontWeight.Bold,
@@ -901,7 +899,11 @@ private fun HistoryTabContent(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "Semua permintaan dan estimasi perangkat Anda.",
+                    text = if (selectedSection == 0) {
+                        "Semua permintaan dan progres perbaikan Anda."
+                    } else {
+                        "Semua perkiraan biaya awal perangkat Anda."
+                    },
                     color = TextMuted,
                     fontFamily = InterFontFamily,
                     fontSize = 13.sp
@@ -919,283 +921,352 @@ private fun HistoryTabContent(
             )
         }
 
-        // Filter chips (Semua / Menunggu / Berlangsung / Selesai)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        // Segmented Switcher (Pesanan Servis | Estimasi AI)
+        Surface(
+            color = SurfaceWhite,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, BorderColor),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            filters.forEach { filter ->
-                val selected = selectedFilter == filter
-                Surface(
-                    color = if (selected) PrimaryOrangeLight else SurfaceWhite,
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, if (selected) PrimaryOrange else BorderColor),
-                    modifier = Modifier.clickable { selectedFilter = filter }
-                ) {
-                    Text(
-                        text = filter,
-                        color = if (selected) PrimaryOrangeDark else TextMuted,
-                        fontFamily = InterFontFamily,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                    )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                val ordersLabel = if (serviceOrders.isNotEmpty()) {
+                    "Pesanan Servis (${serviceOrders.size})"
+                } else {
+                    "Pesanan Servis"
+                }
+                val estimatesLabel = if (history.isNotEmpty()) {
+                    "Estimasi AI (${history.size})"
+                } else {
+                    "Estimasi AI"
+                }
+                listOf(ordersLabel, estimatesLabel).forEachIndexed { index, label ->
+                    val active = selectedSection == index
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (active) PrimaryOrange else Color.Transparent)
+                            .clickable { selectedSection = index }
+                            .padding(vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (active) Color.White else TextMuted,
+                            fontFamily = InterFontFamily,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
 
-        if (visibleOrders.isEmpty() && visibleEstimations.isEmpty()) {
-            Surface(
-                color = SurfaceWhite,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, BorderColor),
-                modifier = Modifier.fillMaxWidth()
+        if (selectedSection == 0) {
+            // Filter chips (Semua / Menunggu / Berlangsung / Selesai)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(PrimaryOrangeLight),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.section02_nav_history),
-                            contentDescription = null,
-                            tint = PrimaryOrange,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = if (selectedFilter == "Semua") {
-                            "Belum ada riwayat servis"
-                        } else {
-                            "Belum ada servis \"$selectedFilter\""
-                        },
-                        color = BrandNavy,
-                        fontFamily = InterFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = if (selectedFilter == "Semua") {
-                            "Setelah Anda membuat estimasi atau mengirim booking, riwayatnya akan muncul di sini."
-                        } else {
-                            "Belum ada pesanan dengan status \"$selectedFilter\"."
-                        },
-                        color = TextMuted,
-                        fontFamily = InterFontFamily,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Button(
-                        onClick = onCreateNew,
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp)
+                filters.forEach { filter ->
+                    val selected = selectedFilter == filter
+                    Surface(
+                        color = if (selected) PrimaryOrangeLight else SurfaceWhite,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, if (selected) PrimaryOrange else BorderColor),
+                        modifier = Modifier.clickable { selectedFilter = filter }
                     ) {
                         Text(
-                            text = "Mulai Cari Servis",
-                            color = Color.White,
+                            text = filter,
+                            color = if (selected) PrimaryOrangeDark else TextMuted,
                             fontFamily = InterFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                         )
+                    }
+                }
+            }
+
+            if (visibleOrders.isEmpty()) {
+                HistoryEmptyStateCard(
+                    title = if (selectedFilter == "Semua") {
+                        "Belum ada pesanan servis"
+                    } else {
+                        "Belum ada servis \"$selectedFilter\""
+                    },
+                    subtitle = if (selectedFilter == "Semua") {
+                        "Setelah Anda memilih teknisi dan mengirim booking, status servis akan muncul di sini."
+                    } else {
+                        "Belum ada pesanan dengan status \"$selectedFilter\"."
+                    },
+                    ctaLabel = "Mulai Cari Servis",
+                    onCtaClick = onCreateNew
+                )
+            } else {
+                visibleOrders.forEach { order ->
+                    val timestampText = formatOrderTimestamp(order.createdAt)
+                    Surface(
+                        color = SurfaceWhite,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, BorderColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenServiceDetail(order.id) }
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = order.orderCode,
+                                    color = TextMuted,
+                                    fontFamily = InterFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                                OrderStatusBadge(order.status)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "${order.categoryLabel} · ${order.description}",
+                                color = BrandNavy,
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = buildString {
+                                    append(order.shopName)
+                                    if (timestampText.isNotBlank()) append(" · $timestampText")
+                                },
+                                color = TextMuted,
+                                fontFamily = InterFontFamily,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Harga disepakati",
+                                    color = TextMuted,
+                                    fontFamily = InterFontFamily,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = order.finalPrice?.let(::formatOrderRupiah) ?: "Belum disepakati",
+                                    color = if (order.finalPrice != null) SuccessGreen else BrandNavy,
+                                    fontFamily = InterFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "Lihat detail servis →",
+                                color = PrimaryOrange,
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            )
+                        }
                     }
                 }
             }
         } else {
-            visibleOrders.forEach { order ->
-                val timestampText = formatOrderTimestamp(order.createdAt)
-                Surface(
-                    color = SurfaceWhite,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, BorderColor),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenServiceDetail(order.id) }
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = order.orderCode,
-                                color = TextMuted,
-                                fontFamily = InterFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                            OrderStatusBadge(order.status)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "${order.categoryLabel} · ${order.description}",
-                            color = BrandNavy,
-                            fontFamily = InterFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = buildString {
-                                append(order.shopName)
-                                if (timestampText.isNotBlank()) append(" · $timestampText")
-                            },
-                            color = TextMuted,
-                            fontFamily = InterFontFamily,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Harga disepakati",
-                                color = TextMuted,
-                                fontFamily = InterFontFamily,
-                                fontSize = 12.sp
-                            )
-                            Text(
-                                text = order.finalPrice?.let(::formatOrderRupiah) ?: "Belum disepakati",
-                                color = if (order.finalPrice != null) SuccessGreen else BrandNavy,
-                                fontFamily = InterFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "Lihat detail servis →",
-                            color = PrimaryOrange,
-                            fontFamily = InterFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
-            }
-
-            if (visibleEstimations.isNotEmpty()) {
-                Text(
-                    text = "Riwayat Estimasi AI",
-                    color = TextMuted,
-                    fontFamily = InterFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 4.dp)
+            if (history.isEmpty()) {
+                HistoryEmptyStateCard(
+                    title = "Belum ada riwayat estimasi AI",
+                    subtitle = "Ceritakan masalah Laptop atau HP Anda untuk melihat perkiraan biaya servis berbasis AI.",
+                    ctaLabel = "Buat Estimasi Baru",
+                    onCtaClick = onCreateNew
                 )
-            }
-
-            visibleEstimations.forEach { item ->
-                val categoryLabel = if (item.category == DeviceCategory.HP) "HP" else "Laptop"
-                val headerDevice = if (item.brand.isNotBlank()) {
-                    "$categoryLabel · ${item.brand}"
-                } else {
-                    categoryLabel
-                }
-                Surface(
-                    color = SurfaceWhite,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, BorderColor),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenEstimationResult(item) }
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = headerDevice,
-                                color = TextMuted,
-                                fontFamily = InterFontFamily,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f).padding(end = 8.dp)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(PrimaryOrangeLight)
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            } else {
+                history.forEach { item ->
+                    val categoryLabel = if (item.category == DeviceCategory.HP) "HP" else "Laptop"
+                    val headerDevice = if (item.brand.isNotBlank()) {
+                        "$categoryLabel · ${item.brand}"
+                    } else {
+                        categoryLabel
+                    }
+                    Surface(
+                        color = SurfaceWhite,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, BorderColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenEstimationResult(item) }
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Estimasi AI",
-                                    color = PrimaryOrangeDark,
+                                    text = headerDevice,
+                                    color = TextMuted,
                                     fontFamily = InterFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
                                 )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(PrimaryOrangeLight)
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "Estimasi AI",
+                                        color = PrimaryOrangeDark,
+                                        fontFamily = InterFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp
+                                    )
+                                }
                             }
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = item.description,
-                            color = BrandNavy,
-                            fontFamily = InterFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                            Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "Perkiraan awal",
-                                color = TextMuted,
-                                fontFamily = InterFontFamily,
-                                fontSize = 12.sp
-                            )
-                            Text(
-                                text = "${formatRupiah(item.estimatedMin)}–${formatRupiah(item.estimatedMax)}",
+                                text = item.description,
                                 color = BrandNavy,
                                 fontFamily = InterFontFamily,
                                 fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Perkiraan awal",
+                                    color = TextMuted,
+                                    fontFamily = InterFontFamily,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "${formatRupiah(item.estimatedMin)}–${formatRupiah(item.estimatedMax)}",
+                                    color = BrandNavy,
+                                    fontFamily = InterFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "Lihat detail estimasi →",
+                                color = PrimaryOrange,
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp
                             )
                         }
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "Lihat detail estimasi →",
-                            color = PrimaryOrange,
-                            fontFamily = InterFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp
-                        )
                     }
                 }
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun HistoryEmptyStateCard(
+    title: String,
+    subtitle: String,
+    ctaLabel: String,
+    onCtaClick: () -> Unit
+) {
+    Surface(
+        color = SurfaceWhite,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, BorderColor),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(PrimaryOrangeLight),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.section02_nav_history),
+                    contentDescription = null,
+                    tint = PrimaryOrange,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = title,
+                color = BrandNavy,
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = subtitle,
+                color = TextMuted,
+                fontFamily = InterFontFamily,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = onCtaClick,
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+            ) {
+                Text(
+                    text = ctaLabel,
+                    color = Color.White,
+                    fontFamily = InterFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
+                )
+            }
+        }
     }
 }
 

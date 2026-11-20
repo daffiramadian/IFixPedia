@@ -1,14 +1,18 @@
 package com.ifixpedia.app.feature.service_order.data
 
 import com.ifixpedia.app.domain.model.ProfileDto
+import com.ifixpedia.app.domain.model.Role
 import com.ifixpedia.app.domain.model.ServiceStatus
+import com.ifixpedia.app.domain.model.VerificationStatus
 import com.ifixpedia.app.feature.chat.data.remote.dto.ChatRoomInfoDto
 import com.ifixpedia.app.feature.service_order.domain.model.OrderReviewSummary
 import com.ifixpedia.app.feature.service_order.domain.model.ServiceOrder
 import com.ifixpedia.app.feature.service_order.domain.model.TechnicianOwnProfile
+import com.ifixpedia.app.feature.service_order.domain.model.TechnicianRegistrationDraft
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.serialization.SerialName
@@ -85,6 +89,46 @@ private data class OrderReviewRowDto(
 
 @Serializable
 private data class UpdatedOrderIdDto(val id: String)
+
+@Serializable
+private data class TechnicianRegistrationRowDto(
+    val id: String,
+    @SerialName("shop_name") val shopName: String = "",
+    val bio: String = "",
+    val specialization: String = "",
+    val address: String? = null,
+    @SerialName("experience_label") val experienceLabel: String? = null,
+    @SerialName("service_hours") val serviceHours: String? = null,
+    val latitude: Double = -7.9525,
+    val longitude: Double = 112.6138,
+    @SerialName("photo_path") val photoPath: String? = null,
+    @SerialName("verification_status") val verificationStatus: String? = null,
+    @SerialName("rejection_reason") val rejectionReason: String? = null,
+    @SerialName("created_at") val createdAt: String? = null
+)
+
+@Serializable
+private data class TechnicianInsertDto(
+    val id: String,
+    @SerialName("shop_name") val shopName: String,
+    val bio: String,
+    val specialization: String,
+    val address: String,
+    @SerialName("experience_label") val experienceLabel: String,
+    @SerialName("service_hours") val serviceHours: String,
+    val latitude: Double,
+    val longitude: Double,
+    @SerialName("photo_path") val photoPath: String,
+    @SerialName("verification_status") val verificationStatus: String = VerificationStatus.PENDING
+)
+
+@Serializable
+private data class TechnicianPrivateRowDto(
+    val id: String,
+    @SerialName("ktp_number") val ktpNumber: String = "",
+    @SerialName("ktp_photo_path") val ktpPhotoPath: String = "",
+    @SerialName("selfie_path") val selfiePath: String = ""
+)
 
 @Singleton
 class ServiceOrderRepository @Inject constructor(
@@ -194,6 +238,164 @@ class ServiceOrderRepository @Inject constructor(
             avgRating = rating?.avgRating ?: 0.0,
             reviewCount = rating?.reviewCount?.toInt() ?: 0
         )
+    }
+
+    suspend fun getTechnicianRegistrationDraft(): TechnicianRegistrationDraft {
+        val uid = requireUserId()
+        val authEmail = supabase.auth.currentUserOrNull()?.email.orEmpty()
+        val profile = runCatching {
+            supabase.from("profiles").select {
+                filter { eq("id", uid) }
+            }.decodeSingleOrNull<ProfileDto>()
+        }.getOrNull()
+
+        val tech = supabase.from("technicians").select(
+            columns = Columns.list(
+                "id",
+                "shop_name",
+                "bio",
+                "specialization",
+                "address",
+                "experience_label",
+                "service_hours",
+                "latitude",
+                "longitude",
+                "photo_path",
+                "verification_status",
+                "rejection_reason",
+                "created_at"
+            )
+        ) {
+            filter { eq("id", uid) }
+        }.decodeSingleOrNull<TechnicianRegistrationRowDto>()
+
+        val priv = runCatching {
+            supabase.from("technician_private").select(
+                columns = Columns.list("id", "ktp_number", "ktp_photo_path", "selfie_path")
+            ) {
+                filter { eq("id", uid) }
+            }.decodeSingleOrNull<TechnicianPrivateRowDto>()
+        }.getOrNull()
+
+        return TechnicianRegistrationDraft(
+            userId = uid,
+            fullName = profile?.fullName.orEmpty(),
+            email = profile?.email?.ifBlank { authEmail } ?: authEmail,
+            phone = profile?.phone.orEmpty(),
+            shopName = tech?.shopName.orEmpty(),
+            bio = tech?.bio.orEmpty(),
+            specialization = tech?.specialization.orEmpty(),
+            address = tech?.address.orEmpty(),
+            experienceLabel = tech?.experienceLabel.orEmpty(),
+            serviceHours = tech?.serviceHours.orEmpty(),
+            latitude = tech?.latitude ?: -7.9525,
+            longitude = tech?.longitude ?: 112.6138,
+            photoPath = tech?.photoPath.orEmpty(),
+            ktpNumber = priv?.ktpNumber.orEmpty(),
+            ktpPhotoPath = priv?.ktpPhotoPath.orEmpty(),
+            selfiePath = priv?.selfiePath.orEmpty(),
+            verificationStatus = tech?.verificationStatus,
+            rejectionReason = tech?.rejectionReason,
+            createdAt = tech?.createdAt
+        )
+    }
+
+    suspend fun submitTechnicianRegistration(
+        draft: TechnicianRegistrationDraft,
+        existingVerificationStatus: String?
+    ) {
+        val uid = requireUserId()
+        val cleanName = draft.fullName.trim()
+        val cleanPhone = draft.phone.filter { it.isDigit() }
+        val cleanNik = draft.ktpNumber.filter { it.isDigit() }
+        val cleanShop = draft.shopName.trim()
+        val cleanBio = draft.bio.trim()
+        val cleanSpec = draft.specialization.trim()
+        val cleanAddress = draft.address.trim()
+        val cleanExp = draft.experienceLabel.trim()
+        val cleanHours = draft.serviceHours.trim()
+
+        val existingProfile = runCatching {
+            supabase.from("profiles").select {
+                filter { eq("id", uid) }
+            }.decodeSingleOrNull<ProfileDto>()
+        }.getOrNull()
+
+        if (existingProfile != null) {
+            supabase.from("profiles").update(
+                {
+                    set("full_name", cleanName)
+                    set("phone", cleanPhone)
+                }
+            ) {
+                filter { eq("id", uid) }
+            }
+        } else {
+            val email = draft.email.ifBlank { supabase.auth.currentUserOrNull()?.email.orEmpty() }
+            supabase.from("profiles").upsert(
+                ProfileDto(
+                    id = uid,
+                    fullName = cleanName,
+                    email = email,
+                    phone = cleanPhone,
+                    role = Role.TEKNISI
+                )
+            )
+        }
+
+        val currentStatus = existingVerificationStatus ?: resolveTechnicianVerificationStatus(uid).first
+        check(!currentStatus.equals(VerificationStatus.ACTIVE, ignoreCase = true)) {
+            "Akun mitra sudah aktif. Gunakan Pengajuan Perubahan Profil untuk memperbarui data."
+        }
+
+        if (currentStatus == null) {
+            supabase.from("technicians").insert(
+                TechnicianInsertDto(
+                    id = uid,
+                    shopName = cleanShop,
+                    bio = cleanBio,
+                    specialization = cleanSpec,
+                    address = cleanAddress,
+                    experienceLabel = cleanExp,
+                    serviceHours = cleanHours,
+                    latitude = draft.latitude,
+                    longitude = draft.longitude,
+                    photoPath = draft.photoPath,
+                    verificationStatus = VerificationStatus.PENDING
+                )
+            )
+        } else {
+            supabase.from("technicians").update(
+                {
+                    set("shop_name", cleanShop)
+                    set("bio", cleanBio)
+                    set("specialization", cleanSpec)
+                    set("address", cleanAddress)
+                    set("experience_label", cleanExp)
+                    set("service_hours", cleanHours)
+                    set("latitude", draft.latitude)
+                    set("longitude", draft.longitude)
+                    set("photo_path", draft.photoPath)
+                }
+            ) {
+                filter { eq("id", uid) }
+            }
+        }
+
+        supabase.from("technician_private").upsert(
+            TechnicianPrivateRowDto(
+                id = uid,
+                ktpNumber = cleanNik,
+                ktpPhotoPath = draft.ktpPhotoPath,
+                selfiePath = draft.selfiePath
+            )
+        )
+
+        if (currentStatus.equals(VerificationStatus.NEEDS_REVISION, ignoreCase = true) ||
+            currentStatus.equals(VerificationStatus.REJECTED, ignoreCase = true)
+        ) {
+            supabase.postgrest.rpc("resubmit_technician_application")
+        }
     }
 
     suspend fun cancelOrder(orderId: String, reason: String? = null) {

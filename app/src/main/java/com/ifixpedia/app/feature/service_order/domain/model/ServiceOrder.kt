@@ -119,3 +119,129 @@ fun formatOrderRupiah(amount: Long): String {
     }
     return "Rp${formatter.format(amount)}"
 }
+
+fun formatCompactRupiah(amount: Long): String {
+    if (amount >= 1_000_000L && amount % 10_000L == 0L) {
+        val hundredsOfThousands = amount / 10_000L
+        val wholeMillions = hundredsOfThousands / 100L
+        val remainder = (hundredsOfThousands % 100L).toInt()
+        val formatted = when {
+            remainder == 0 -> wholeMillions.toString()
+            remainder % 10 == 0 -> "$wholeMillions,${remainder / 10}"
+            else -> "$wholeMillions,${remainder.toString().padStart(2, '0')}"
+        }
+        return "Rp$formatted jt"
+    }
+    if (amount >= 100_000L && amount % 1_000L == 0L) {
+        return "Rp${amount / 1_000L} rb"
+    }
+    return formatOrderRupiah(amount)
+}
+
+/** Draft data pendaftaran mitra teknisi dari gabungan profiles, technicians, dan technician_private. */
+data class TechnicianRegistrationDraft(
+    val userId: String,
+    val fullName: String = "",
+    val email: String = "",
+    val phone: String = "",
+    val shopName: String = "",
+    val bio: String = "",
+    val specialization: String = "",
+    val address: String = "",
+    val experienceLabel: String = "",
+    val serviceHours: String = "",
+    val latitude: Double = -7.9525,
+    val longitude: Double = 112.6138,
+    val photoPath: String = "",
+    val ktpNumber: String = "",
+    val ktpPhotoPath: String = "",
+    val selfiePath: String = "",
+    val verificationStatus: String? = null,
+    val rejectionReason: String? = null,
+    val createdAt: String? = null
+)
+
+fun formatSpecializationSelection(laptopSelected: Boolean, hpSelected: Boolean): String = when {
+    laptopSelected && hpSelected -> "Laptop & HP"
+    laptopSelected -> "Laptop"
+    hpSelected -> "HP"
+    else -> ""
+}
+
+fun parseSpecializationSelection(raw: String): Pair<Boolean, Boolean> {
+    val hasLaptop = raw.contains("laptop", ignoreCase = true)
+    val hasHp = raw.contains("hp", ignoreCase = true) ||
+        raw.contains("handphone", ignoreCase = true) ||
+        raw.contains("smartphone", ignoreCase = true)
+    return hasLaptop to hasHp
+}
+
+/** Validasi langkah 1 sampai 5 pendaftaran mitra teknisi; mengembalikan pesan error atau null jika valid. */
+fun validateTechnicianOnboardingStep(
+    step: Int,
+    fullName: String,
+    phone: String,
+    hasProfilePhoto: Boolean,
+    hasSelfiePhoto: Boolean,
+    ktpNumber: String,
+    hasKtpPhoto: Boolean,
+    shopName: String,
+    bio: String,
+    experienceLabel: String,
+    laptopSelected: Boolean,
+    hpSelected: Boolean,
+    serviceHours: String,
+    address: String,
+    latitude: Double,
+    longitude: Double,
+    agreedDeclaration: Boolean
+): String? {
+    fun validateStep1(): String? {
+        if (fullName.trim().length < 3) return "Nama lengkap sesuai KTP wajib diisi (minimal 3 karakter)."
+        val phoneDigits = phone.filter { it.isDigit() }
+        if (phoneDigits.length !in 10..13) return "Nomor telepon wajib 10–13 digit angka."
+        if (!hasProfilePhoto) return "Foto profil wajib dipilih."
+        if (!hasSelfiePhoto) return "Foto selfie verifikasi wajib dipilih."
+        return null
+    }
+
+    fun validateStep2(): String? {
+        val nikDigits = ktpNumber.filter { it.isDigit() }
+        if (nikDigits.length != 16) return "Nomor NIK / KTP wajib tepat 16 digit angka."
+        if (!hasKtpPhoto) return "Foto KTP wajib dipilih."
+        return null
+    }
+
+    fun validateStep3(): String? {
+        if (shopName.trim().length < 3) return "Nama bengkel wajib diisi (minimal 3 karakter)."
+        if (bio.trim().length < 10) return "Deskripsi profesional wajib diisi (minimal 10 karakter)."
+        if (experienceLabel.trim().isBlank()) return "Pengalaman perbaikan wajib diisi."
+        if (!laptopSelected && !hpSelected) return "Pilih minimal satu spesialisasi servis."
+        if (serviceHours.trim().isBlank()) return "Jam layanan wajib diisi."
+        return null
+    }
+
+    fun validateStep4(): String? {
+        if (address.trim().length < 8) return "Alamat lengkap bengkel wajib diisi (minimal 8 karakter)."
+        val validCoords = latitude.isFinite() &&
+            longitude.isFinite() &&
+            latitude in -90.0..90.0 &&
+            longitude in -180.0..180.0 &&
+            !(latitude == 0.0 && longitude == 0.0)
+        if (!validCoords) return "Titik koordinat lokasi bengkel belum valid."
+        return null
+    }
+
+    return when (step) {
+        1 -> validateStep1()
+        2 -> validateStep2()
+        3 -> validateStep3()
+        4 -> validateStep4()
+        5 -> validateStep1()
+            ?: validateStep2()
+            ?: validateStep3()
+            ?: validateStep4()
+            ?: if (!agreedDeclaration) "Centang pernyataan kebenaran informasi sebelum mengirim pendaftaran." else null
+        else -> "Langkah pendaftaran tidak dikenal."
+    }
+}

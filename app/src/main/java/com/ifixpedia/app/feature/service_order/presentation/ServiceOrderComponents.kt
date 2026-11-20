@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ifixpedia.app.domain.model.ServiceStatus
 import com.ifixpedia.app.feature.service_order.domain.model.ServiceOrder
-import com.ifixpedia.app.feature.service_order.domain.model.formatOrderRupiah
+import com.ifixpedia.app.feature.service_order.domain.model.formatCompactRupiah
 import com.ifixpedia.app.feature.service_order.domain.model.formatOrderTimestamp
 import com.ifixpedia.app.feature.service_order.domain.model.serviceStatusLabel
 import com.ifixpedia.app.ui.theme.AppThemeState
@@ -119,8 +119,8 @@ internal fun formatEstimatedRange(order: ServiceOrder): String {
     val max = order.estimatedMax
     return when {
         min != null && max != null && min > 0L && max > 0L ->
-            "${formatOrderRupiah(min)}–${formatOrderRupiah(max)}"
-        min != null && min > 0L -> formatOrderRupiah(min)
+            "${formatCompactRupiah(min)}–${formatCompactRupiah(max)}"
+        min != null && min > 0L -> formatCompactRupiah(min)
         else -> "Belum ada estimasi"
     }
 }

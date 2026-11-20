@@ -58,11 +58,19 @@ class TechnicianMapViewModel @Inject constructor(
                     )
                 }
             }.onFailure { throwable ->
+                val raw = throwable.message.orEmpty()
+                val safeMessage = raw.lineSequence().firstOrNull()?.trim()
+                    ?.takeIf {
+                        it.isNotBlank() &&
+                            !raw.contains("Headers:", ignoreCase = true) &&
+                            !raw.contains("Authorization", ignoreCase = true) &&
+                            !it.equals("Unknown error", ignoreCase = true)
+                    }
+                    ?: "Teknisi belum dapat dimuat. Coba lagi."
                 _state.update {
                     it.copy(
                         isLoading = false,
-                        error = throwable.message?.takeIf(String::isNotBlank)
-                            ?: "Teknisi belum dapat dimuat. Coba lagi."
+                        error = safeMessage
                     )
                 }
             }

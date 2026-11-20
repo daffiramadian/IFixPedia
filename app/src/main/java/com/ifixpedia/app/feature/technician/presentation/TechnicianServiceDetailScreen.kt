@@ -222,18 +222,22 @@ fun TechnicianServiceDetailScreen(
                     Spacer(Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (order.finalPrice != null) "Harga disepakati" else "Estimasi awal klien",
+                            text = if (order.finalPrice != null) "Harga disepakati" else "Estimasi awal",
                             color = TextMuted,
-                            fontSize = 12.sp
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = order.finalPrice?.let(::formatOrderRupiah) ?: formatEstimatedRange(order),
                             color = if (order.finalPrice != null) SuccessGreen else BrandNavy,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                     val createdText = formatOrderTimestamp(order.createdAt)

@@ -654,14 +654,22 @@ private fun TechnicianIncomingTab(
                         Spacer(Modifier.height(8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Estimasi awal", color = TextMuted, fontSize = 12.sp)
+                            Text(
+                                text = "Estimasi awal",
+                                color = TextMuted,
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f)
+                            )
                             Text(
                                 text = formatEstimatedRange(order),
                                 color = BrandNavy,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                         if (created.isNotBlank()) {

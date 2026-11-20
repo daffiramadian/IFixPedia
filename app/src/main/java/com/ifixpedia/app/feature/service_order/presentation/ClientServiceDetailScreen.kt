@@ -282,13 +282,15 @@ fun ClientServiceDetailScreen(
                     Spacer(Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = if (order.finalPrice != null) "Harga disepakati" else "Estimasi awal",
                             color = TextMuted,
                             fontFamily = InterFontFamily,
-                            fontSize = 12.sp
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = if (order.finalPrice != null) {
@@ -299,7 +301,9 @@ fun ClientServiceDetailScreen(
                             color = if (order.finalPrice != null) SuccessGreen else BrandNavy,
                             fontFamily = InterFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                     val createdLabel = formatOrderTimestamp(order.createdAt)

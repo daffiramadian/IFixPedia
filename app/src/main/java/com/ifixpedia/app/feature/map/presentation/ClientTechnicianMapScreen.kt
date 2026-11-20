@@ -126,17 +126,17 @@ import kotlin.coroutines.resume
 
 private const val OPEN_FREE_MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty"
 
-private data class MapPoint(
+internal data class MapPoint(
     val latitude: Double,
     val longitude: Double
 )
 
-private val MapPointSaver = listSaver<MapPoint, Double>(
+internal val MapPointSaver = listSaver<MapPoint, Double>(
     save = { listOf(it.latitude, it.longitude) },
     restore = { MapPoint(latitude = it[0], longitude = it[1]) }
 )
 
-private data class MapTechnicianCard(
+internal data class MapTechnicianCard(
     val id: String,
     val name: String,
     val shopName: String,
@@ -158,7 +158,7 @@ private data class RoutePreview(
     val distanceKm: Double
 )
 
-private data class CameraRequest(
+internal data class CameraRequest(
     val id: Int,
     val target: MapPoint,
     val zoom: Double = 14.0
@@ -1139,7 +1139,7 @@ private fun BottomBarItem(label: String, iconRes: Int, onClick: () -> Unit, modi
 }
 
 @Composable
-private fun MapLibreSurface(
+internal fun MapLibreSurface(
     modifier: Modifier,
     initialCenter: MapPoint,
     technicians: List<MapTechnicianCard>,
@@ -1351,7 +1351,7 @@ private fun readLastKnownLocation(context: Context): Location? {
 }
 
 @Suppress("MissingPermission")
-private suspend fun requestDeviceLocation(context: Context): Location? {
+internal suspend fun requestDeviceLocation(context: Context): Location? {
     val lastKnownLocation = readLastKnownLocation(context)
     val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED

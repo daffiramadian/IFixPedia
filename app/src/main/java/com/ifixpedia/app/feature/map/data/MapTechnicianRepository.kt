@@ -17,7 +17,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Serializable
-private data class MapTechnicianRow(
+internal data class MapTechnicianRow(
     val id: String,
     @SerialName("shop_name") val shopName: String? = null,
     val bio: String? = null,
@@ -25,14 +25,13 @@ private data class MapTechnicianRow(
     val latitude: Double? = null,
     val longitude: Double? = null,
     @SerialName("photo_path") val photoPath: String? = null,
-    @SerialName("verification_status") val verificationStatus: String? = null,
-    val profiles: MapProfileSummary? = null
+    @SerialName("verification_status") val verificationStatus: String? = null
 )
 
 @Serializable
-private data class MapProfileSummary(
-    @SerialName("full_name") val fullName: String? = null,
-    val role: String? = null
+private data class MapProfileLookupRow(
+    val id: String,
+    @SerialName("full_name") val fullName: String? = null
 )
 
 @Serializable
@@ -98,6 +97,46 @@ internal fun isEstimationForeignKeyError(error: Throwable): Boolean {
         message.contains("foreign key", ignoreCase = true)
 }
 
+internal suspend fun loadProfileNamesBestEffort(
+    ids: List<String>,
+    loader: suspend (List<String>) -> Map<String, String>
+): Map<String, String> {
+    val distinctIds = ids.distinct().filter(String::isNotBlank)
+    if (distinctIds.isEmpty()) return emptyMap()
+    return runCatching { loader(distinctIds) }
+        .onFailure { if (it is kotlin.coroutines.cancellation.CancellationException) throw it }
+        .getOrDefault(emptyMap())
+}
+
+internal fun mapActiveTechnicianRows(
+    rows: List<MapTechnicianRow>,
+    profileNamesById: Map<String, String>
+): List<MapTechnician> {
+    return rows.mapNotNull { row ->
+        if (!row.verificationStatus.equals("active", ignoreCase = true)) return@mapNotNull null
+        val latitude = row.latitude ?: return@mapNotNull null
+        val longitude = row.longitude ?: return@mapNotNull null
+        if (!latitude.isFinite() || latitude !in -90.0..90.0 ||
+            !longitude.isFinite() || longitude !in -180.0..180.0
+        ) return@mapNotNull null
+
+        val shopName = row.shopName.orEmpty().trim()
+        val profileName = profileNamesById[row.id].orEmpty().trim()
+        val specialization = row.specialization.orEmpty().trim()
+        MapTechnician(
+            id = row.id,
+            name = profileName.ifBlank { shopName.ifBlank { "Teknisi iFixPedia" } },
+            shopName = shopName.ifBlank { "Bengkel teknisi" },
+            specialization = specialization.ifBlank { "Layanan servis" },
+            bio = row.bio.orEmpty().trim(),
+            latitude = latitude,
+            longitude = longitude,
+            categories = MapTechnician.categoriesFor(specialization),
+            photoPath = row.photoPath?.takeIf(String::isNotBlank)
+        )
+    }
+}
+
 @Singleton
 class MapTechnicianRepository @Inject constructor(
     private val supabase: SupabaseClient
@@ -112,35 +151,30 @@ class MapTechnicianRepository @Inject constructor(
 
     suspend fun getActiveTechnicians(): List<MapTechnician> {
         val rows = supabase.from("technicians").select(
-            columns = Columns.raw(
-                "id,shop_name,bio,specialization,latitude,longitude,photo_path,verification_status,profiles(full_name,role)"
+            columns = Columns.list(
+                "id",
+                "shop_name",
+                "bio",
+                "specialization",
+                "latitude",
+                "longitude",
+                "photo_path",
+                "verification_status"
             )
         ) {
             filter { eq("verification_status", "active") }
         }.decodeList<MapTechnicianRow>()
 
-        return rows.mapNotNull { row ->
-            val latitude = row.latitude ?: return@mapNotNull null
-            val longitude = row.longitude ?: return@mapNotNull null
-            if (!latitude.isFinite() || latitude !in -90.0..90.0 ||
-                !longitude.isFinite() || longitude !in -180.0..180.0
-            ) return@mapNotNull null
-
-            val shopName = row.shopName.orEmpty().trim()
-            val profileName = row.profiles?.fullName.orEmpty().trim()
-            val specialization = row.specialization.orEmpty().trim()
-            MapTechnician(
-                id = row.id,
-                name = profileName.ifBlank { shopName.ifBlank { "Teknisi iFixPedia" } },
-                shopName = shopName.ifBlank { "Bengkel teknisi" },
-                specialization = specialization.ifBlank { "Layanan servis" },
-                bio = row.bio.orEmpty().trim(),
-                latitude = latitude,
-                longitude = longitude,
-                categories = MapTechnician.categoriesFor(specialization),
-                photoPath = row.photoPath?.takeIf(String::isNotBlank)
-            )
+        val profileNames = loadProfileNamesBestEffort(rows.map { it.id }) { ids ->
+            supabase.from("profiles").select(
+                columns = Columns.list("id", "full_name")
+            ) {
+                filter { isIn("id", ids) }
+            }.decodeList<MapProfileLookupRow>()
+                .associate { it.id to it.fullName.orEmpty().trim() }
         }
+
+        return mapActiveTechnicianRows(rows, profileNames)
     }
 
     suspend fun updateShopLocation(

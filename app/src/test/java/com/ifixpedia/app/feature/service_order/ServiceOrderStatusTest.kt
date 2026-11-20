@@ -10,7 +10,9 @@ import com.ifixpedia.app.feature.chat.data.remote.dto.toDomain
 import com.ifixpedia.app.feature.chat.domain.models.UserRole
 import com.ifixpedia.app.feature.service_order.domain.model.OrderFilterGroup
 import com.ifixpedia.app.feature.service_order.domain.model.ServiceOrder
+import com.ifixpedia.app.feature.service_order.domain.model.formatCompactRupiah
 import com.ifixpedia.app.feature.service_order.domain.model.serviceStatusLabel
+import com.ifixpedia.app.feature.service_order.presentation.formatEstimatedRange
 import com.ifixpedia.app.navigation.AppRoutes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -136,5 +138,24 @@ class ServiceOrderStatusTest {
             AppRoutes.technicianGate("unregistered"),
             computePostAuthRoute(Role.TEKNISI, null)
         )
+    }
+
+    @Test
+    fun `compact rupiah formats clean millions and thousands and preserves irregular amounts`() {
+        assertEquals("Rp1,2 jt", formatCompactRupiah(1_200_000L))
+        assertEquals("Rp2 jt", formatCompactRupiah(2_000_000L))
+        assertEquals("Rp1,25 jt", formatCompactRupiah(1_250_000L))
+        assertEquals("Rp500 rb", formatCompactRupiah(500_000L))
+        assertEquals("Rp75.000", formatCompactRupiah(75_000L))
+        assertEquals("Rp1.234.500", formatCompactRupiah(1_234_500L))
+    }
+
+    @Test
+    fun `estimated range uses compact rupiah for clean display`() {
+        val order = sampleOrder(ServiceStatus.PENDING).copy(
+            estimatedMin = 1_200_000L,
+            estimatedMax = 2_000_000L
+        )
+        assertEquals("Rp1,2 jt–Rp2 jt", formatEstimatedRange(order))
     }
 }
