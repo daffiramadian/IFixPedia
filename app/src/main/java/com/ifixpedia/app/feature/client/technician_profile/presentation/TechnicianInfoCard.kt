@@ -48,9 +48,13 @@ internal fun Identity(profile: TechnicianProfile, name: String?, limitWorkshopNa
                 maxLines = if (limitWorkshopName && name == null) 2 else Int.MAX_VALUE,
                 overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.section03_star), null, Modifier.size(16.dp), tint = PrimaryOrange)
-                Spacer(Modifier.width(4.dp))
-                Caption(ratingLabel(profile))
+                if (profile.reviewCount > 0) {
+                    Icon(painterResource(R.drawable.section03_star), null, Modifier.size(16.dp), tint = PrimaryOrange)
+                    Spacer(Modifier.width(4.dp))
+                    Caption(ratingLabel(profile))
+                } else {
+                    Caption("Ulasan belum tersedia")
+                }
             }
             subtitle()
         }

@@ -1,6 +1,5 @@
 package com.ifixpedia.app.feature.chat.domain.models
 
-import com.ifixpedia.app.domain.model.MessageType
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -25,4 +24,10 @@ data class Message(
 object MessageType {
     const val TEXT = "text"
     const val PRICE_PROPOSAL = "price_offer"
+}
+
+object OfferStatus {
+    const val PENDING = "pending"
+    const val ACCEPTED = "accepted"
+    const val REJECTED = "rejected"
 }

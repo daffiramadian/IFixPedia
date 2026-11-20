@@ -899,13 +899,13 @@ fun PhotoContactScreen(
 @Composable
 fun EstimateResultScreen(
     viewModel: EstimateViewModel,
+    onFindTechnician: (String) -> Unit,
     onBackToHome: () -> Unit,
     onRefineDescription: () -> Unit
 ) {
     ClientSystemBars()
     val state by viewModel.state.collectAsState()
     val estimation = state.currentEstimation
-    var showFindTechDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -1136,7 +1136,7 @@ fun EstimateResultScreen(
 
                 Spacer(Modifier.height(18.dp))
                 Button(
-                    onClick = { showFindTechDialog = true },
+                    onClick = { onFindTechnician(estimation.category) },
                     colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
@@ -1175,37 +1175,4 @@ fun EstimateResultScreen(
         }
     }
 
-    if (showFindTechDialog) {
-        AlertDialog(
-            onDismissRequest = { showFindTechDialog = false },
-            containerColor = SurfaceWhite,
-            title = {
-                Text(
-                    text = "Estimasi Tersimpan",
-                    color = BrandNavy,
-                    fontFamily = InterFontFamily,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    text = "Hasil estimasi biaya Anda sudah siap dan tersimpan. Fitur Peta & Penemuan Teknisi (Section 03) akan terhubung pada tahap berikutnya.",
-                    color = TextMuted,
-                    fontFamily = InterFontFamily,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showFindTechDialog = false
-                        onBackToHome()
-                    }
-                ) {
-                    Text("Kembali ke Beranda", color = PrimaryOrange, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        )
-    }
 }
