@@ -1104,7 +1104,11 @@ private fun TechnicianProfileTab(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Mode Gelap (Dark Mode)", color = BrandNavy, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text("Disimpan lokal di perangkat", color = TextMuted, fontSize = 11.sp)
+                    Text(
+                        if (isDarkMode) "Aktif · Mode gelap" else "Nonaktif · Mode terang",
+                        color = TextMuted,
+                        fontSize = 11.sp
+                    )
                 }
                 Switch(
                     checked = isDarkMode,

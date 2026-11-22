@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -78,9 +77,14 @@ fun RoleSelectionScreen(
     var selectedRole by remember { mutableStateOf(UserRole.CLIENT) }
 
     Column(
-        modifier = modifier.fillMaxSize().background(BackgroundLight).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp)
+        modifier = modifier
+            .fillMaxSize()
+            .background(BackgroundLight)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 8.dp)
     ) {
-        Row(modifier = Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 painterResource(R.drawable.section00_arrow_back),
                 "Kembali",
@@ -94,38 +98,45 @@ fun RoleSelectionScreen(
             Icon(painterResource(R.drawable.section00_bell), "Notifikasi", tint = TextMuted, modifier = Modifier.size(22.dp))
         }
 
-        Spacer(Modifier.height(22.dp))
-        Text("Anda ingin menggunakan IFixPedia sebagai?", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 31.sp)
-        Spacer(Modifier.height(8.dp))
-        Text("Pilih peran yang sesuai dengan kebutuhan Anda.", color = TextMuted, fontFamily = InterFontFamily, fontSize = 15.sp, lineHeight = 22.sp)
-        Spacer(Modifier.height(18.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+        ) {
+            Spacer(Modifier.height(12.dp))
+            Text("Anda ingin menggunakan IFixPedia sebagai?", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 28.sp)
+            Spacer(Modifier.height(6.dp))
+            Text("Pilih peran yang sesuai dengan kebutuhan Anda.", color = TextMuted, fontFamily = InterFontFamily, fontSize = 14.sp, lineHeight = 20.sp)
+            Spacer(Modifier.height(14.dp))
 
-        RoleCard(
-            title = "Butuh Servis",
-            description = "Temukan teknisi untuk memperbaiki laptop atau HP Anda.",
-            buttonText = "Pilih sebagai Klien",
-            iconRes = R.drawable.section00_role_client_icon,
-            selected = selectedRole == UserRole.CLIENT,
-            onSelect = { selectedRole = UserRole.CLIENT },
-            onContinue = onClientSelected
-        )
-        Spacer(Modifier.height(14.dp))
-        RoleCard(
-            title = "Penyedia Servis",
-            description = "Jangkau lebih banyak klien dan kelola pesanan servis Anda.",
-            buttonText = "Daftar sebagai Teknisi",
-            iconRes = R.drawable.section00_role_technician_icon,
-            selected = selectedRole == UserRole.TECHNICIAN,
-            onSelect = { selectedRole = UserRole.TECHNICIAN },
-            onContinue = onTechnicianSelected
-        )
-        Spacer(Modifier.height(14.dp))
+            RoleCard(
+                title = "Butuh Servis",
+                description = "Temukan teknisi untuk memperbaiki laptop atau HP Anda.",
+                buttonText = "Pilih sebagai Klien",
+                iconRes = R.drawable.section00_role_client_icon,
+                selected = selectedRole == UserRole.CLIENT,
+                onSelect = { selectedRole = UserRole.CLIENT },
+                onContinue = onClientSelected
+            )
+            Spacer(Modifier.height(12.dp))
+            RoleCard(
+                title = "Penyedia Servis",
+                description = "Jangkau lebih banyak klien dan kelola pesanan servis Anda.",
+                buttonText = "Daftar sebagai Teknisi",
+                iconRes = R.drawable.section00_role_technician_icon,
+                selected = selectedRole == UserRole.TECHNICIAN,
+                onSelect = { selectedRole = UserRole.TECHNICIAN },
+                onContinue = onTechnicianSelected
+            )
+            Spacer(Modifier.height(12.dp))
 
-        Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PrimaryOrangeLight).heightIn(min = 76.dp).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.section00_info), "Informasi", tint = PrimaryOrange, modifier = Modifier.size(20.dp))
-            Text("Mitra teknisi melalui verifikasi manual sebelum dapat menerima pesanan.", color = TextMuted, fontFamily = InterFontFamily, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(start = 10.dp))
+            Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PrimaryOrangeLight).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.section00_info), "Informasi", tint = PrimaryOrange, modifier = Modifier.size(18.dp))
+                Text("Mitra teknisi melalui verifikasi manual sebelum dapat menerima pesanan.", color = TextMuted, fontFamily = InterFontFamily, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(start = 10.dp))
+            }
+            Spacer(Modifier.height(4.dp))
         }
-        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -142,23 +153,23 @@ private fun RoleCard(
     val border = if (selected) PrimaryOrange else BorderColor
     val background = if (selected) PrimaryOrangeLight else SurfaceWhite
     Column(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 190.dp).clip(RoundedCornerShape(16.dp)).background(background).border(if (selected) 1.5.dp else 1.dp, border, RoundedCornerShape(16.dp)).clickable(onClick = onSelect).padding(horizontal = 16.dp, vertical = 20.dp)
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(background).border(if (selected) 1.5.dp else 1.dp, border, RoundedCornerShape(16.dp)).clickable(onClick = onSelect).padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         Row(verticalAlignment = Alignment.Top) {
-            Image(painterResource(iconRes), null, modifier = Modifier.size(40.dp))
+            Image(painterResource(iconRes), null, modifier = Modifier.size(36.dp))
             Column(modifier = Modifier.padding(start = 12.dp)) {
-                Text(title, color = TextDark, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Spacer(Modifier.height(4.dp))
-                Text(description, color = TextMuted, fontFamily = InterFontFamily, fontSize = 13.sp, lineHeight = 20.sp)
+                Text(title, color = TextDark, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(Modifier.height(3.dp))
+                Text(description, color = TextMuted, fontFamily = InterFontFamily, fontSize = 13.sp, lineHeight = 18.sp)
             }
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(14.dp))
         if (selected) {
-            Button(onClick = onContinue, colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange), shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            Button(onClick = onContinue, colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange), shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().height(44.dp)) {
                 Text(buttonText, color = Color.White, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold)
             }
         } else {
-            OutlinedButton(onClick = onContinue, shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, BorderColor), modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            OutlinedButton(onClick = onContinue, shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, BorderColor), modifier = Modifier.fillMaxWidth().height(44.dp)) {
                 Text(buttonText, color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold)
             }
         }
