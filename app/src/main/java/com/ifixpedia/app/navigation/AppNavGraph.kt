@@ -279,7 +279,7 @@ fun AppNavGraph(
         ) {
             composable(AppRoutes.CLIENT_HOME) { backStackEntry ->
                 val mapReturnTab by backStackEntry.savedStateHandle
-                    .getStateFlow("map_return_tab", 0)
+                    .getStateFlow<Int?>("map_return_tab", null)
                     .collectAsState()
                 val parentEntry = remember(backStackEntry) {
                     navController.getBackStackEntry(AppRoutes.CLIENT_GRAPH)
@@ -289,7 +289,10 @@ fun AppNavGraph(
                 val ordersState by clientOrdersViewModel.state.collectAsState()
                 ClientHomeScreen(
                     viewModel = estimateViewModel,
-                    initialSelectedTab = mapReturnTab,
+                    pendingSelectedTab = mapReturnTab,
+                    onPendingSelectedTabConsumed = {
+                        backStackEntry.savedStateHandle["map_return_tab"] = null
+                    },
                     serviceOrders = ordersState.orders,
                     notifications = ordersState.notifications,
                     isLoadingOrders = ordersState.isLoading,

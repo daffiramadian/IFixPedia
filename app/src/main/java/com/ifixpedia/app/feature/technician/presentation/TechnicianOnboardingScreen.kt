@@ -205,6 +205,7 @@ fun TechnicianOnboardingScreen(
                 title = when {
                     state.isEditingWizard -> "Pendaftaran Mitra Teknisi"
                     effectiveStatus == VerificationStatus.ACTIVE -> "Pendaftaran Disetujui"
+                    effectiveStatus == VerificationStatus.SUSPENDED -> "Status Akun Mitra"
                     else -> "Status Pendaftaran"
                 },
                 showBack = canNavigateStepBack,
@@ -972,6 +973,7 @@ private fun VerificationGateStatusContent(
 ) {
     val scroll = rememberScrollState()
     val isActive = status.equals(VerificationStatus.ACTIVE, ignoreCase = true)
+    val isSuspended = status.equals(VerificationStatus.SUSPENDED, ignoreCase = true)
     val needsAction = status.equals(VerificationStatus.NEEDS_REVISION, ignoreCase = true) ||
         status.equals(VerificationStatus.REJECTED, ignoreCase = true)
 
@@ -1060,6 +1062,13 @@ private fun VerificationGateStatusContent(
                 headline = "Pendaftaran ditolak",
                 desc = "Pendaftaran Anda belum memenuhi persyaratan. Periksa catatan admin lalu ajukan kembali."
             )
+            isSuspended -> GateStatusMeta(
+                badge = "Dinonaktifkan",
+                bg = ErrorContainer,
+                fg = OnErrorContainer,
+                headline = "Akun mitra dinonaktifkan",
+                desc = "Akun mitra Anda sementara dinonaktifkan oleh admin dan tidak tampil di peta pencarian klien."
+            )
             else -> GateStatusMeta(
                 badge = "Menunggu Verifikasi",
                 bg = OrangeContainer,
@@ -1083,7 +1092,7 @@ private fun VerificationGateStatusContent(
         Text(text = headline, color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 21.sp)
         Text(text = description, color = TextMuted, fontFamily = InterFontFamily, fontSize = 13.sp, lineHeight = 19.sp)
 
-        if (needsAction && !state.rejectionReason.isNullOrBlank()) {
+        if ((needsAction || isSuspended) && !state.rejectionReason.isNullOrBlank()) {
             InlineAlertBanner(
                 text = "Catatan admin: ${state.rejectionReason}",
                 isError = true

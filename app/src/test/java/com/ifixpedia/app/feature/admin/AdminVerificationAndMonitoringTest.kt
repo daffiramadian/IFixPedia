@@ -8,6 +8,7 @@ import com.ifixpedia.app.feature.service_order.domain.model.ServiceOrder
 import com.ifixpedia.app.feature.service_order.domain.model.filterAdminOrders
 import com.ifixpedia.app.feature.service_order.domain.model.filterAdminTechnicians
 import com.ifixpedia.app.feature.service_order.domain.model.validateAdminVerificationDecision
+import com.ifixpedia.app.feature.service_order.domain.model.validateAdminVerificationTransition
 import com.ifixpedia.app.feature.service_order.domain.model.verificationStatusLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -38,16 +39,91 @@ class AdminVerificationAndMonitoringTest {
                 "Identitas dokumen tidak sesuai dengan data pemohon."
             )
         )
+        assertNotNull(validateAdminVerificationDecision(VerificationStatus.SUSPENDED, "   "))
+        assertNull(
+            validateAdminVerificationDecision(
+                VerificationStatus.SUSPENDED,
+                "Banyak keluhan pelanggan terkait pengerjaan servis."
+            )
+        )
         assertNotNull(validateAdminVerificationDecision("unknown", "Valid reason"))
     }
 
     @Test
-    fun `verificationStatusLabel maps all 4 statuses to distinct Indonesian labels`() {
+    fun `validateAdminVerificationTransition enforces valid state transitions only`() {
+        assertNull(validateAdminVerificationTransition(VerificationStatus.PENDING, VerificationStatus.ACTIVE, null))
+        assertNull(
+            validateAdminVerificationTransition(
+                VerificationStatus.PENDING,
+                VerificationStatus.NEEDS_REVISION,
+                "Foto KTP buram."
+            )
+        )
+        assertNull(
+            validateAdminVerificationTransition(
+                VerificationStatus.PENDING,
+                VerificationStatus.REJECTED,
+                "Data tidak valid."
+            )
+        )
+        assertNotNull(
+            validateAdminVerificationTransition(
+                VerificationStatus.PENDING,
+                VerificationStatus.SUSPENDED,
+                "Belum disetujui."
+            )
+        )
+
+        assertNull(
+            validateAdminVerificationTransition(
+                VerificationStatus.ACTIVE,
+                VerificationStatus.SUSPENDED,
+                "Pelanggaran standar layanan."
+            )
+        )
+        assertNotNull(validateAdminVerificationTransition(VerificationStatus.ACTIVE, VerificationStatus.ACTIVE, null))
+        assertNotNull(
+            validateAdminVerificationTransition(
+                VerificationStatus.ACTIVE,
+                VerificationStatus.REJECTED,
+                "Sudah disetujui."
+            )
+        )
+        assertNotNull(
+            validateAdminVerificationTransition(
+                VerificationStatus.ACTIVE,
+                VerificationStatus.NEEDS_REVISION,
+                "Minta revisi ulang."
+            )
+        )
+
+        assertNull(validateAdminVerificationTransition(VerificationStatus.SUSPENDED, VerificationStatus.ACTIVE, null))
+        assertNotNull(
+            validateAdminVerificationTransition(
+                VerificationStatus.SUSPENDED,
+                VerificationStatus.REJECTED,
+                "Tolak akun."
+            )
+        )
+
+        assertNotNull(validateAdminVerificationTransition(VerificationStatus.REJECTED, VerificationStatus.ACTIVE, null))
+        assertNotNull(
+            validateAdminVerificationTransition(
+                VerificationStatus.NEEDS_REVISION,
+                VerificationStatus.ACTIVE,
+                null
+            )
+        )
+    }
+
+    @Test
+    fun `verificationStatusLabel maps all 5 statuses to distinct Indonesian labels`() {
         val statuses = listOf(
             VerificationStatus.PENDING,
             VerificationStatus.NEEDS_REVISION,
             VerificationStatus.ACTIVE,
-            VerificationStatus.REJECTED
+            VerificationStatus.REJECTED,
+            VerificationStatus.SUSPENDED
         )
         val labels = statuses.map { verificationStatusLabel(it) }
         assertTrue(labels.all { it.isNotBlank() })
@@ -56,6 +132,7 @@ class AdminVerificationAndMonitoringTest {
         assertEquals("Perlu Perbaikan", verificationStatusLabel(VerificationStatus.NEEDS_REVISION))
         assertEquals("Disetujui", verificationStatusLabel(VerificationStatus.ACTIVE))
         assertEquals("Ditolak", verificationStatusLabel(VerificationStatus.REJECTED))
+        assertEquals("Dinonaktifkan", verificationStatusLabel(VerificationStatus.SUSPENDED))
     }
 
     @Test

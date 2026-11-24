@@ -16,6 +16,7 @@ object VerificationStatus {
     const val NEEDS_REVISION = "needs_revision"
     const val ACTIVE = "active"
     const val REJECTED = "rejected"
+    const val SUSPENDED = "suspended"
 }
 
 object ServiceStatus {

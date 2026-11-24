@@ -8,7 +8,9 @@ import com.ifixpedia.app.domain.model.DeviceCategory
 import com.ifixpedia.app.domain.model.Estimation
 import com.ifixpedia.app.domain.model.User
 import com.ifixpedia.app.feature.auth.domain.repository.AuthRepository
+import com.ifixpedia.app.feature.client.estimate.domain.InvalidRepairDescriptionException
 import com.ifixpedia.app.feature.client.estimate.domain.repository.EstimateRepository
+import com.ifixpedia.app.feature.client.estimate.domain.validateRepairDescriptionInput
 import com.ifixpedia.app.ui.theme.AppThemeState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -44,6 +46,9 @@ data class EstimateUiState(
     val isEstimating: Boolean = false,
     val estimateError: String? = null,
     val currentEstimation: Estimation? = null,
+    val deletingEstimationId: String? = null,
+    val historyMessage: String? = null,
+    val historyError: String? = null,
     val profilePhotoBytes: ByteArray? = null,
     val isSavingProfile: Boolean = false,
     val profileMessage: String? = null,
@@ -158,10 +163,9 @@ class EstimateViewModel @Inject constructor(
     }
 
     fun validateStep1AndProceed(onValid: () -> Unit) {
-        if (_state.value.description.isBlank()) {
-            _state.update {
-                it.copy(step1Error = "Deskripsi wajib diisi. Jelaskan gejala dan kondisi perangkat.")
-            }
+        val validationError = validateRepairDescriptionInput(_state.value.description)
+        if (validationError != null) {
+            _state.update { it.copy(step1Error = validationError) }
             return
         }
         _state.update { it.copy(step1Error = null) }
@@ -225,7 +229,12 @@ class EstimateViewModel @Inject constructor(
                 _state.update {
                     it.copy(
                         isEstimating = false,
-                        estimateError = throwable.message ?: "Gagal menghitung estimasi biaya AI."
+                        estimateError = throwable.message ?: "Gagal menghitung estimasi biaya AI.",
+                        step1Error = if (throwable is InvalidRepairDescriptionException) {
+                            throwable.message
+                        } else {
+                            it.step1Error
+                        }
                     )
                 }
             }
@@ -234,6 +243,46 @@ class EstimateViewModel @Inject constructor(
 
     fun openHistoryEstimation(estimation: Estimation) {
         _state.update { it.copy(currentEstimation = estimation) }
+    }
+
+    fun deleteEstimation(estimationId: String) {
+        if (estimationId.isBlank() || _state.value.deletingEstimationId != null) return
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    deletingEstimationId = estimationId,
+                    historyMessage = null,
+                    historyError = null
+                )
+            }
+            estimateRepository.deleteEstimation(estimationId)
+                .onSuccess {
+                    _state.update { current ->
+                        current.copy(
+                            deletingEstimationId = null,
+                            estimationsHistory = current.estimationsHistory.filterNot { it.id == estimationId },
+                            currentEstimation = if (current.currentEstimation?.id == estimationId) {
+                                null
+                            } else {
+                                current.currentEstimation
+                            },
+                            historyMessage = "Riwayat estimasi berhasil dihapus."
+                        )
+                    }
+                }
+                .onFailure { throwable ->
+                    _state.update {
+                        it.copy(
+                            deletingEstimationId = null,
+                            historyError = throwable.message ?: "Gagal menghapus riwayat estimasi."
+                        )
+                    }
+                }
+        }
+    }
+
+    fun clearHistoryMessage() {
+        _state.update { it.copy(historyMessage = null, historyError = null) }
     }
 
     fun updateProfilePhoto(bytes: ByteArray) {

@@ -133,7 +133,9 @@ import java.util.Locale
 private enum class DecisionDialogKind {
     APPROVE,
     NEEDS_REVISION,
-    REJECT
+    REJECT,
+    SUSPEND,
+    REACTIVATE
 }
 
 @Composable
@@ -325,9 +327,10 @@ fun AdminMainScreen(
             onDismiss = { activeDialog = null },
             onConfirm = { reason ->
                 val status = when (activeDialog!!) {
-                    DecisionDialogKind.APPROVE -> VerificationStatus.ACTIVE
+                    DecisionDialogKind.APPROVE, DecisionDialogKind.REACTIVATE -> VerificationStatus.ACTIVE
                     DecisionDialogKind.NEEDS_REVISION -> VerificationStatus.NEEDS_REVISION
                     DecisionDialogKind.REJECT -> VerificationStatus.REJECTED
+                    DecisionDialogKind.SUSPEND -> VerificationStatus.SUSPENDED
                 }
                 activeDialog = null
                 viewModel.submitDecision(status, reason)
@@ -659,7 +662,8 @@ private fun AdminVerificationTab(
         VerificationStatus.PENDING to "Menunggu",
         VerificationStatus.NEEDS_REVISION to "Perlu Perbaikan",
         VerificationStatus.ACTIVE to "Disetujui",
-        VerificationStatus.REJECTED to "Ditolak"
+        VerificationStatus.REJECTED to "Ditolak",
+        VerificationStatus.SUSPENDED to "Dinonaktifkan"
     )
     val filtered = state.filteredApplications
 
@@ -798,10 +802,16 @@ private fun AdminVerificationDetailView(
                 }
             }
 
-            AdminNoticeBanner("Tinjau dokumen dan lokasi sebelum mengambil keputusan verifikasi.")
+            if (app.verificationStatus.equals(VerificationStatus.PENDING, ignoreCase = true)) {
+                AdminNoticeBanner("Tinjau dokumen dan lokasi sebelum mengambil keputusan verifikasi.")
+            }
         }
 
-        AdminDecisionBar(isBusy = isBusy, onOpenDecisionDialog = onOpenDecisionDialog)
+        AdminVerificationActionFooter(
+            app = app,
+            isBusy = isBusy,
+            onOpenDecisionDialog = onOpenDecisionDialog
+        )
     }
 }
 
@@ -924,7 +934,11 @@ private fun AdminDocumentsAndLocationView(
             AdminNoticeBanner("Bukti identitas hanya untuk tinjauan admin. Jangan bagikan atau tampilkan di profil publik.")
         }
 
-        AdminDecisionBar(isBusy = state.isActionBusy, onOpenDecisionDialog = onOpenDecisionDialog)
+        AdminVerificationActionFooter(
+            app = app,
+            isBusy = state.isActionBusy,
+            onOpenDecisionDialog = onOpenDecisionDialog
+        )
     }
 
     zoomedImage?.let { (label, bmp) ->
@@ -956,9 +970,11 @@ private fun AdminVerificationResultView(
     onBackToList: () -> Unit
 ) {
     val isApproved = meta.decisionStatus == VerificationStatus.ACTIVE
+    val isNegative = meta.decisionStatus == VerificationStatus.REJECTED || meta.decisionStatus == VerificationStatus.SUSPENDED
     val headline = when (meta.decisionStatus) {
         VerificationStatus.ACTIVE -> "Mitra berhasil disetujui"
         VerificationStatus.NEEDS_REVISION -> "Permintaan perbaikan dikirim"
+        VerificationStatus.SUSPENDED -> "Mitra berhasil dinonaktifkan"
         else -> "Pendaftaran mitra ditolak"
     }
 
@@ -972,7 +988,11 @@ private fun AdminVerificationResultView(
         Icon(
             imageVector = Icons.Default.CheckCircle,
             contentDescription = null,
-            tint = if (isApproved) SuccessGreen else PrimaryOrange,
+            tint = when {
+                isApproved -> SuccessGreen
+                isNegative -> ErrorRed
+                else -> PrimaryOrange
+            },
             modifier = Modifier.size(38.dp)
         )
         Text(headline, color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp)
@@ -994,11 +1014,15 @@ private fun AdminVerificationResultView(
         }
 
         AdminNoticeBanner(
-            text = if (isApproved) {
-                "Teknisi yang disetujui kini memenuhi syarat tampil pada peta pencarian klien dan menerima booking."
-            } else {
-                "Teknisi dapat melihat catatan Anda saat masuk ke aplikasi."
-            }
+            text = when (meta.decisionStatus) {
+                VerificationStatus.ACTIVE ->
+                    "Teknisi yang disetujui kini memenuhi syarat tampil pada peta pencarian klien dan menerima booking."
+                VerificationStatus.SUSPENDED ->
+                    "Mitra tidak lagi tampil di peta pencarian klien dan tidak dapat menerima pesanan baru sampai diaktifkan kembali."
+                else ->
+                    "Teknisi dapat melihat catatan Anda saat masuk ke aplikasi."
+            },
+            isWarning = isNegative
         )
 
         OutlinedButton(
@@ -1008,6 +1032,110 @@ private fun AdminVerificationResultView(
             modifier = Modifier.fillMaxWidth().height(48.dp)
         ) {
             Text("Kembali ke Verifikasi", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun AdminVerificationActionFooter(
+    app: AdminTechnicianApplication,
+    isBusy: Boolean,
+    onOpenDecisionDialog: (DecisionDialogKind) -> Unit
+) {
+    val reviewedLabel = formatOrderTimestamp(app.reviewedAt).takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+    when (app.verificationStatus.lowercase(Locale.US)) {
+        VerificationStatus.PENDING -> AdminDecisionBar(isBusy = isBusy, onOpenDecisionDialog = onOpenDecisionDialog)
+        VerificationStatus.ACTIVE -> {
+            Surface(color = SurfaceWhite, shadowElevation = 6.dp, border = BorderStroke(1.dp, BorderColor)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Mitra terverifikasi aktif$reviewedLabel",
+                        color = SuccessGreen,
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp
+                    )
+                    OutlinedButton(
+                        onClick = { onOpenDecisionDialog(DecisionDialogKind.SUSPEND) },
+                        enabled = !isBusy,
+                        border = BorderStroke(1.dp, ErrorRed),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(44.dp)
+                    ) {
+                        Text("Nonaktifkan Mitra", color = ErrorRed, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+        VerificationStatus.SUSPENDED -> {
+            Surface(color = SurfaceWhite, shadowElevation = 6.dp, border = BorderStroke(1.dp, BorderColor)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Akun mitra sedang dinonaktifkan$reviewedLabel",
+                        color = ErrorRed,
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp
+                    )
+                    Button(
+                        onClick = { onOpenDecisionDialog(DecisionDialogKind.REACTIVATE) },
+                        enabled = !isBusy,
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(46.dp)
+                    ) {
+                        Text("Aktifkan Kembali Mitra", color = Color.White, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+        VerificationStatus.NEEDS_REVISION -> {
+            Surface(color = SurfaceWhite, shadowElevation = 6.dp, border = BorderStroke(1.dp, BorderColor)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Text(
+                        text = "Menunggu teknisi mengirim perbaikan pendaftaran$reviewedLabel.",
+                        color = PrimaryOrangeDark,
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+        else -> {
+            Surface(color = SurfaceWhite, shadowElevation = 6.dp, border = BorderStroke(1.dp, BorderColor)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Text(
+                        text = "Pendaftaran telah ditolak$reviewedLabel.",
+                        color = ErrorRed,
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp
+                    )
+                }
+            }
         }
     }
 }
@@ -1073,7 +1201,10 @@ private fun AdminDecisionDialog(
         DecisionDialogKind.APPROVE -> "Setujui mitra ini?"
         DecisionDialogKind.NEEDS_REVISION -> "Minta perbaikan data"
         DecisionDialogKind.REJECT -> "Tolak pendaftaran?"
+        DecisionDialogKind.SUSPEND -> "Nonaktifkan mitra ini?"
+        DecisionDialogKind.REACTIVATE -> "Aktifkan kembali mitra ini?"
     }
+    val requiresReason = kind != DecisionDialogKind.APPROVE && kind != DecisionDialogKind.REACTIVATE
 
     AlertDialog(
         onDismissRequest = { if (!isBusy) onDismiss() },
@@ -1087,29 +1218,54 @@ private fun AdminDecisionDialog(
                     fontFamily = InterFontFamily,
                     fontSize = 13.sp
                 )
-                if (kind == DecisionDialogKind.APPROVE) {
-                    Text(
-                        "Setelah disetujui, mitra memenuhi syarat untuk tampil di peta pencarian klien dan menerima pesanan servis.",
-                        color = TextDark,
-                        fontFamily = InterFontFamily,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp
-                    )
-                } else {
-                    val label = if (kind == DecisionDialogKind.NEEDS_REVISION) "Alasan perbaikan *" else "Alasan penolakan *"
-                    OutlinedTextField(
-                        value = reason,
-                        onValueChange = {
-                            reason = it
-                            localError = null
-                        },
-                        label = { Text(label) },
-                        placeholder = { Text("Jelaskan alasan dengan jelas (minimal 5 karakter)") },
-                        minLines = 3,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    localError?.let { Text(it, color = ErrorRed, fontFamily = InterFontFamily, fontSize = 12.sp) }
+                when (kind) {
+                    DecisionDialogKind.APPROVE -> {
+                        Text(
+                            "Setelah disetujui, mitra memenuhi syarat untuk tampil di peta pencarian klien dan menerima pesanan servis.",
+                            color = TextDark,
+                            fontFamily = InterFontFamily,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
+                        )
+                    }
+                    DecisionDialogKind.REACTIVATE -> {
+                        Text(
+                            "Mitra akan kembali tampil di peta pencarian klien dan dapat menerima pesanan servis.",
+                            color = TextDark,
+                            fontFamily = InterFontFamily,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
+                        )
+                    }
+                    else -> {
+                        if (kind == DecisionDialogKind.SUSPEND) {
+                            Text(
+                                "Mitra tidak akan tampil di peta pencarian klien dan tidak dapat menerima pesanan baru sampai diaktifkan kembali.",
+                                color = TextDark,
+                                fontFamily = InterFontFamily,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp
+                            )
+                        }
+                        val label = when (kind) {
+                            DecisionDialogKind.NEEDS_REVISION -> "Alasan perbaikan *"
+                            DecisionDialogKind.SUSPEND -> "Alasan penonaktifan *"
+                            else -> "Alasan penolakan *"
+                        }
+                        OutlinedTextField(
+                            value = reason,
+                            onValueChange = {
+                                reason = it
+                                localError = null
+                            },
+                            label = { Text(label) },
+                            placeholder = { Text("Jelaskan alasan dengan jelas (minimal 5 karakter)") },
+                            minLines = 3,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        localError?.let { Text(it, color = ErrorRed, fontFamily = InterFontFamily, fontSize = 12.sp) }
+                    }
                 }
             }
         },
@@ -1117,10 +1273,14 @@ private fun AdminDecisionDialog(
             Button(
                 enabled = !isBusy,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (kind == DecisionDialogKind.REJECT) ErrorRed else PrimaryOrange
+                    containerColor = if (kind == DecisionDialogKind.REJECT || kind == DecisionDialogKind.SUSPEND) {
+                        ErrorRed
+                    } else {
+                        PrimaryOrange
+                    }
                 ),
                 onClick = {
-                    if (kind == DecisionDialogKind.APPROVE) {
+                    if (!requiresReason) {
                         onConfirm(null)
                     } else if (reason.trim().length < 5) {
                         localError = "Alasan wajib diisi minimal 5 karakter."
@@ -1134,6 +1294,8 @@ private fun AdminDecisionDialog(
                         DecisionDialogKind.APPROVE -> "Ya, Setujui Mitra"
                         DecisionDialogKind.NEEDS_REVISION -> "Kirim Permintaan"
                         DecisionDialogKind.REJECT -> "Tolak Pendaftaran"
+                        DecisionDialogKind.SUSPEND -> "Nonaktifkan Mitra"
+                        DecisionDialogKind.REACTIVATE -> "Ya, Aktifkan Mitra"
                     },
                     color = Color.White,
                     fontWeight = FontWeight.SemiBold
@@ -1761,7 +1923,7 @@ private fun VerificationStatusBadge(status: String) {
             container = if (dark) Color(0xFF143322) else SuccessContainer,
             content = if (dark) Color(0xFF4ADE80) else OnSuccessContainer
         )
-        VerificationStatus.REJECTED -> StatusColors(
+        VerificationStatus.REJECTED, VerificationStatus.SUSPENDED -> StatusColors(
             container = if (dark) Color(0xFF3B1818) else ErrorContainer,
             content = if (dark) Color(0xFFF87171) else OnErrorContainer
         )

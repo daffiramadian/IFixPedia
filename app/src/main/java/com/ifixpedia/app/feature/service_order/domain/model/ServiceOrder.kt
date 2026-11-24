@@ -287,13 +287,20 @@ fun verificationStatusLabel(status: String): String = when (status.lowercase(Loc
     VerificationStatus.NEEDS_REVISION -> "Perlu Perbaikan"
     VerificationStatus.ACTIVE -> "Disetujui"
     VerificationStatus.REJECTED -> "Ditolak"
+    VerificationStatus.SUSPENDED -> "Dinonaktifkan"
     else -> status
 }
 
-/** Validasi keputusan verifikasi mitra oleh admin; alasan wajib saat minta perbaikan atau tolak. */
+/** Validasi keputusan verifikasi mitra oleh admin; alasan wajib saat minta perbaikan, tolak, atau nonaktifkan. */
 fun validateAdminVerificationDecision(newStatus: String, reason: String?): String? {
     val normalized = newStatus.trim().lowercase(Locale.US)
-    if (normalized !in setOf(VerificationStatus.ACTIVE, VerificationStatus.NEEDS_REVISION, VerificationStatus.REJECTED)) {
+    if (normalized !in setOf(
+            VerificationStatus.ACTIVE,
+            VerificationStatus.NEEDS_REVISION,
+            VerificationStatus.REJECTED,
+            VerificationStatus.SUSPENDED
+        )
+    ) {
         return "Status keputusan verifikasi tidak valid."
     }
     val cleanReason = reason?.trim().orEmpty()
@@ -303,7 +310,34 @@ fun validateAdminVerificationDecision(newStatus: String, reason: String?): Strin
     if (normalized == VerificationStatus.REJECTED && cleanReason.length < 5) {
         return "Alasan penolakan pendaftaran wajib diisi (minimal 5 karakter)."
     }
+    if (normalized == VerificationStatus.SUSPENDED && cleanReason.length < 5) {
+        return "Alasan penonaktifan mitra wajib diisi (minimal 5 karakter)."
+    }
     return null
+}
+
+/** Validasi transisi status verifikasi agar keputusan admin konsisten dengan state saat ini. */
+fun validateAdminVerificationTransition(
+    currentStatus: String,
+    newStatus: String,
+    reason: String?
+): String? {
+    val current = currentStatus.trim().lowercase(Locale.US)
+    val target = newStatus.trim().lowercase(Locale.US)
+    val allowedTargets = when (current) {
+        VerificationStatus.PENDING -> setOf(
+            VerificationStatus.ACTIVE,
+            VerificationStatus.NEEDS_REVISION,
+            VerificationStatus.REJECTED
+        )
+        VerificationStatus.ACTIVE -> setOf(VerificationStatus.SUSPENDED)
+        VerificationStatus.SUSPENDED -> setOf(VerificationStatus.ACTIVE)
+        else -> emptySet()
+    }
+    if (target !in allowedTargets) {
+        return "Status mitra saat ini (${verificationStatusLabel(current)}) tidak dapat diubah ke ${verificationStatusLabel(target)}."
+    }
+    return validateAdminVerificationDecision(target, reason)
 }
 
 fun filterAdminTechnicians(

@@ -26,6 +26,9 @@ interface AppLocalDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCachedEstimation(item: CachedEstimationEntity)
 
+    @Query("DELETE FROM cached_estimations WHERE id = :id")
+    suspend fun deleteCachedEstimation(id: String)
+
     suspend fun updateDarkMode(enabled: Boolean) {
         val current = getPreferences() ?: UserPreferencesEntity()
         savePreferences(current.copy(isDarkMode = enabled))

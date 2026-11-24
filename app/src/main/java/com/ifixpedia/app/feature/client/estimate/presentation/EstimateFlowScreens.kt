@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ifixpedia.app.R
 import com.ifixpedia.app.domain.model.DeviceCategory
+import com.ifixpedia.app.feature.client.estimate.domain.formatDeviceDisplayLabel
 import com.ifixpedia.app.ui.theme.AppThemeState
 import com.ifixpedia.app.ui.theme.BackgroundLight
 import com.ifixpedia.app.ui.theme.BorderColor
@@ -128,12 +129,6 @@ private fun Section02TopBar(
                     fontSize = 18.sp
                 )
             }
-            Icon(
-                painter = painterResource(R.drawable.section00_bell),
-                contentDescription = "Notifikasi",
-                tint = TextMuted,
-                modifier = Modifier.size(22.dp)
-            )
         }
         HorizontalDivider(color = BorderColor, thickness = 1.dp)
     }
@@ -188,21 +183,8 @@ private fun SelectChip(
     }
 }
 
-private fun formatBrandAndModel(brand: String, model: String): String {
-    val b = brand.trim()
-    val m = model.trim()
-    val combined = when {
-        m.isBlank() -> b
-        b.isBlank() || m.startsWith(b, ignoreCase = true) -> m
-        else -> "$b $m"
-    }
-    val words = combined.split(Regex("\\s+")).filter { it.isNotBlank() }
-    return if (words.size >= 2 && words[0].equals(words[1], ignoreCase = true)) {
-        words.drop(1).joinToString(" ")
-    } else {
-        words.joinToString(" ")
-    }
-}
+private fun formatBrandAndModel(brand: String, model: String): String =
+    formatDeviceDisplayLabel(brand, model)
 
 @Composable
 fun DeviceProblemScreen(

@@ -135,6 +135,10 @@ class ServiceOrderStatusTest {
             computePostAuthRoute(Role.TEKNISI, VerificationStatus.NEEDS_REVISION)
         )
         assertEquals(
+            AppRoutes.technicianGate(VerificationStatus.SUSPENDED),
+            computePostAuthRoute(Role.TEKNISI, VerificationStatus.SUSPENDED)
+        )
+        assertEquals(
             AppRoutes.technicianGate("unregistered"),
             computePostAuthRoute(Role.TEKNISI, null)
         )

@@ -15,4 +15,6 @@ interface EstimateRepository {
     ): Result<Estimation>
 
     suspend fun getMyEstimations(): Result<List<Estimation>>
+
+    suspend fun deleteEstimation(estimationId: String): Result<Unit>
 }

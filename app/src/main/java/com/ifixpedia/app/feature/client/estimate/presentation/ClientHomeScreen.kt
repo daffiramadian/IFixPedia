@@ -2,6 +2,7 @@ package com.ifixpedia.app.feature.client.estimate.presentation
 
 import android.app.Activity
 import android.graphics.BitmapFactory
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
@@ -29,12 +30,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -52,6 +56,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,6 +81,7 @@ import com.ifixpedia.app.R
 import com.ifixpedia.app.domain.model.DeviceCategory
 import com.ifixpedia.app.domain.model.Estimation
 import com.ifixpedia.app.feature.auth.presentation.TermsAndPrivacyDialog
+import com.ifixpedia.app.feature.client.estimate.domain.formatDeviceDisplayLabel
 import com.ifixpedia.app.feature.service_order.domain.model.AppNotificationItem
 import com.ifixpedia.app.feature.service_order.domain.model.OrderFilterGroup
 import com.ifixpedia.app.feature.service_order.domain.model.ServiceOrder
@@ -131,7 +137,8 @@ fun ClientHomeScreen(
     onStartEstimate: (String) -> Unit,
     onOpenEstimationResult: (Estimation) -> Unit,
     onLoggedOut: () -> Unit,
-    initialSelectedTab: Int = 0,
+    pendingSelectedTab: Int? = null,
+    onPendingSelectedTabConsumed: () -> Unit = {},
     serviceOrders: List<ServiceOrder> = emptyList(),
     notifications: List<AppNotificationItem> = emptyList(),
     isLoadingOrders: Boolean = false,
@@ -142,7 +149,9 @@ fun ClientHomeScreen(
 ) {
     ClientSystemBars()
     val state by viewModel.state.collectAsState()
-    var selectedTab by remember { mutableIntStateOf(initialSelectedTab.coerceIn(0, 2)) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var historySection by rememberSaveable { mutableIntStateOf(0) }
+    var historyOrderFilter by rememberSaveable { mutableStateOf("Semua") }
     var isEditingProfile by remember { mutableStateOf(false) }
     var showHelpDialog by remember { mutableStateOf(false) }
     var showTermsDialog by remember { mutableStateOf(false) }
@@ -154,8 +163,20 @@ fun ClientHomeScreen(
         onRefreshOrders()
     }
 
-    LaunchedEffect(initialSelectedTab) {
-        selectedTab = initialSelectedTab.coerceIn(0, 2)
+    LaunchedEffect(pendingSelectedTab) {
+        if (pendingSelectedTab != null) {
+            selectedTab = pendingSelectedTab.coerceIn(0, 2)
+            onPendingSelectedTabConsumed()
+        }
+    }
+
+    BackHandler(enabled = selectedTab != 0 || isEditingProfile) {
+        if (selectedTab == 2 && isEditingProfile) {
+            isEditingProfile = false
+            viewModel.clearProfileMessage()
+        } else {
+            selectedTab = 0
+        }
     }
 
     val fullName = state.currentUser?.fullName?.takeIf { it.isNotBlank() } ?: "Klien"
@@ -262,12 +283,21 @@ fun ClientHomeScreen(
                     serviceOrders = serviceOrders,
                     history = state.estimationsHistory,
                     isLoading = state.isLoadingHome || isLoadingOrders,
+                    deletingEstimationId = state.deletingEstimationId,
+                    historyMessage = state.historyMessage,
+                    historyError = state.historyError,
+                    selectedSection = historySection,
+                    onSelectSection = { historySection = it },
+                    selectedFilter = historyOrderFilter,
+                    onSelectFilter = { historyOrderFilter = it },
                     onRefresh = {
                         viewModel.loadHomeData()
                         onRefreshOrders()
                     },
                     onOpenServiceDetail = onOpenServiceDetail,
                     onOpenEstimationResult = onOpenEstimationResult,
+                    onDeleteEstimation = viewModel::deleteEstimation,
+                    onClearHistoryMessage = viewModel::clearHistoryMessage,
                     onCreateNew = { onStartEstimate(DeviceCategory.LAPTOP) }
                 )
 
@@ -872,14 +902,22 @@ private fun HistoryTabContent(
     serviceOrders: List<ServiceOrder>,
     history: List<Estimation>,
     isLoading: Boolean,
+    deletingEstimationId: String?,
+    historyMessage: String?,
+    historyError: String?,
+    selectedSection: Int,
+    onSelectSection: (Int) -> Unit,
+    selectedFilter: String,
+    onSelectFilter: (String) -> Unit,
     onRefresh: () -> Unit,
     onOpenServiceDetail: (String) -> Unit,
     onOpenEstimationResult: (Estimation) -> Unit,
+    onDeleteEstimation: (String) -> Unit,
+    onClearHistoryMessage: () -> Unit,
     onCreateNew: () -> Unit
 ) {
-    var selectedSection by remember { mutableIntStateOf(0) }
+    var pendingDeleteEstimation by remember { mutableStateOf<Estimation?>(null) }
     val filters = remember { listOf("Semua", "Menunggu", "Berlangsung", "Selesai") }
-    var selectedFilter by remember { mutableStateOf("Semua") }
     val visibleOrders = remember(serviceOrders, selectedFilter) {
         when (selectedFilter) {
             "Menunggu" -> serviceOrders.filter { it.filterGroup == OrderFilterGroup.WAITING }
@@ -964,7 +1002,7 @@ private fun HistoryTabContent(
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (active) PrimaryOrange else Color.Transparent)
-                            .clickable { selectedSection = index }
+                            .clickable { onSelectSection(index) }
                             .padding(vertical = 10.dp)
                     ) {
                         Text(
@@ -995,7 +1033,7 @@ private fun HistoryTabContent(
                         color = if (selected) PrimaryOrangeLight else SurfaceWhite,
                         shape = RoundedCornerShape(50),
                         border = BorderStroke(1.dp, if (selected) PrimaryOrange else BorderColor),
-                        modifier = Modifier.clickable { selectedFilter = filter }
+                        modifier = Modifier.clickable { onSelectFilter(filter) }
                     ) {
                         Text(
                             text = filter,
@@ -1108,6 +1146,38 @@ private fun HistoryTabContent(
                 }
             }
         } else {
+            val feedbackText = historyError ?: historyMessage
+            if (feedbackText != null) {
+                val isErr = historyError != null
+                Surface(
+                    color = if (isErr) Color(0xFFFEF2F2) else PrimaryOrangeLight,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, if (isErr) ErrorRed else PrimaryOrange),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = feedbackText,
+                            color = if (isErr) ErrorRed else PrimaryOrangeDark,
+                            fontFamily = InterFontFamily,
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "Tutup",
+                            color = if (isErr) ErrorRed else PrimaryOrangeDark,
+                            fontFamily = InterFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            modifier = Modifier.clickable(onClick = onClearHistoryMessage)
+                        )
+                    }
+                }
+            }
             if (history.isEmpty()) {
                 HistoryEmptyStateCard(
                     title = "Belum ada riwayat estimasi AI",
@@ -1118,18 +1188,20 @@ private fun HistoryTabContent(
             } else {
                 history.forEach { item ->
                     val categoryLabel = if (item.category == DeviceCategory.HP) "HP" else "Laptop"
-                    val headerDevice = if (item.brand.isNotBlank()) {
-                        "$categoryLabel · ${item.brand}"
+                    val deviceLabel = formatDeviceDisplayLabel(item.brand, item.model)
+                    val headerDevice = if (deviceLabel.isNotBlank()) {
+                        "$categoryLabel · $deviceLabel"
                     } else {
                         categoryLabel
                     }
+                    val isDeletingThis = deletingEstimationId == item.id
                     Surface(
                         color = SurfaceWhite,
                         shape = RoundedCornerShape(16.dp),
                         border = BorderStroke(1.dp, BorderColor),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onOpenEstimationResult(item) }
+                            .clickable(enabled = !isDeletingThis) { onOpenEstimationResult(item) }
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(
@@ -1195,20 +1267,86 @@ private fun HistoryTabContent(
                                     softWrap = false
                                 )
                             }
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                text = "Lihat detail estimasi →",
-                                color = PrimaryOrange,
-                                fontFamily = InterFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp
-                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Lihat detail estimasi →",
+                                    color = PrimaryOrange,
+                                    fontFamily = InterFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp
+                                )
+                                IconButton(
+                                    onClick = { pendingDeleteEstimation = item },
+                                    enabled = deletingEstimationId == null,
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    if (isDeletingThis) {
+                                        CircularProgressIndicator(
+                                            color = ErrorRed,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = "Hapus riwayat estimasi",
+                                            tint = ErrorRed,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+
+    pendingDeleteEstimation?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteEstimation = null },
+            containerColor = SurfaceWhite,
+            title = {
+                Text(
+                    text = "Hapus riwayat estimasi?",
+                    color = BrandNavy,
+                    fontFamily = InterFontFamily,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Riwayat \"${target.description.take(80)}\" akan dihapus dari daftar estimasi AI Anda.",
+                    color = TextMuted,
+                    fontFamily = InterFontFamily,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
+                    onClick = {
+                        pendingDeleteEstimation = null
+                        onDeleteEstimation(target.id)
+                    }
+                ) {
+                    Text("Hapus", color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteEstimation = null }) {
+                    Text("Batal", color = TextMuted)
+                }
+            }
+        )
     }
 }
 

@@ -458,6 +458,9 @@ class ServiceOrderRepository @Inject constructor(
         check(!currentStatus.equals(VerificationStatus.ACTIVE, ignoreCase = true)) {
             "Akun mitra sudah aktif. Gunakan Pengajuan Perubahan Profil untuk memperbarui data."
         }
+        check(!currentStatus.equals(VerificationStatus.SUSPENDED, ignoreCase = true)) {
+            "Akun mitra sedang dinonaktifkan oleh admin. Hubungi admin untuk informasi lebih lanjut."
+        }
 
         if (currentStatus == null) {
             supabase.from("technicians").insert(

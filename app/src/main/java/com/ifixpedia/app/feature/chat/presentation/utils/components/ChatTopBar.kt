@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +27,6 @@ fun ChatTopBar(
     role: UserRole,
     title: String,
     onBackClick: () -> Unit,
-    onNotificationClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -66,14 +64,6 @@ fun ChatTopBar(
                     fontWeight = FontWeight.Bold
                 ),
                 color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-
-        IconButton(onClick = onNotificationClick) {
-            Icon(
-                imageVector = Icons.Outlined.Notifications,
-                contentDescription = "Notifikasi",
-                tint = MaterialTheme.colorScheme.onSurface
             )
         }
     }

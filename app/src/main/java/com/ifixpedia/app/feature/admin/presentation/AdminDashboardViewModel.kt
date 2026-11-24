@@ -19,7 +19,7 @@ import com.ifixpedia.app.feature.service_order.domain.model.filterAdminOrders
 import com.ifixpedia.app.feature.service_order.domain.model.filterAdminTechnicians
 import com.ifixpedia.app.feature.service_order.domain.model.formatOrderTimestamp
 import com.ifixpedia.app.feature.service_order.domain.model.validateAdminReportModeration
-import com.ifixpedia.app.feature.service_order.domain.model.validateAdminVerificationDecision
+import com.ifixpedia.app.feature.service_order.domain.model.validateAdminVerificationTransition
 import com.ifixpedia.app.feature.service_order.domain.model.validateProfileChangeReview
 import com.ifixpedia.app.ui.theme.AppThemeState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -278,7 +278,7 @@ class AdminDashboardViewModel @Inject constructor(
 
     fun submitDecision(newStatus: String, reason: String?) {
         val app = _state.value.selectedApplication ?: return
-        val validationError = validateAdminVerificationDecision(newStatus, reason)
+        val validationError = validateAdminVerificationTransition(app.verificationStatus, newStatus, reason)
         if (validationError != null) {
             _state.update { it.copy(errorMessage = validationError) }
             return

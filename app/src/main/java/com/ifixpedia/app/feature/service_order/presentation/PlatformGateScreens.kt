@@ -49,6 +49,8 @@ fun TechnicianGatePlaceholderScreen(
             "Admin meminta perbaikan data pendaftaran. Fitur pengajuan ulang akan dibuka pada Milestone 2."
         VerificationStatus.REJECTED -> "Pendaftaran Ditolak" to
             "Pendaftaran mitra Anda belum memenuhi persyaratan verifikasi."
+        VerificationStatus.SUSPENDED -> "Akun Mitra Dinonaktifkan" to
+            "Akun mitra Anda sementara dinonaktifkan oleh admin. Hubungi admin untuk informasi lebih lanjut."
         else -> "Lengkapi Pendaftaran Mitra" to
             "Wizard pendaftaran dan unggah KTP mitra teknisi akan tersedia pada Milestone 2."
     }
