@@ -921,6 +921,7 @@ internal fun NotificationsSheetDialog(
     notifications: List<AppNotificationItem>,
     onMarkRead: (String) -> Unit,
     onMarkAllRead: () -> Unit,
+    onOpenNotification: (AppNotificationItem) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val unreadCount = notifications.count { !it.isRead }
@@ -972,7 +973,10 @@ internal fun NotificationsSheetDialog(
                                 border = BorderStroke(1.dp, if (item.isRead) BorderColor else PrimaryOrange.copy(alpha = 0.35f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { if (!item.isRead) onMarkRead(item.id) }
+                                    .clickable {
+                                        if (!item.isRead) onMarkRead(item.id)
+                                        onOpenNotification(item)
+                                    }
                             ) {
                                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {

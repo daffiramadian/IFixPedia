@@ -2,6 +2,7 @@ package com.ifixpedia.app.feature.admin.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ifixpedia.app.core.notification.NotificationRealtimeManager
 import com.ifixpedia.app.data.local.AppLocalDao
 import com.ifixpedia.app.domain.model.VerificationStatus
 import com.ifixpedia.app.domain.repository.StorageRepository
@@ -27,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -134,7 +136,8 @@ class AdminDashboardViewModel @Inject constructor(
     private val storageRepository: StorageRepository,
     private val mapTechnicianRepository: MapTechnicianRepository,
     private val authRepository: AuthRepository,
-    private val appLocalDao: AppLocalDao
+    private val appLocalDao: AppLocalDao,
+    private val notificationRealtimeManager: NotificationRealtimeManager
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(AdminDashboardUiState())
@@ -143,6 +146,13 @@ class AdminDashboardViewModel @Inject constructor(
     private val actionLock = AtomicBoolean(false)
 
     init {
+        viewModelScope.launch {
+            notificationRealtimeManager.liveNotifications
+                .filterNotNull()
+                .collect { liveList ->
+                    _state.update { it.copy(notifications = liveList) }
+                }
+        }
         refresh()
     }
 

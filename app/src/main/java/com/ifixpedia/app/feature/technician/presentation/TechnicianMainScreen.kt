@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.ifixpedia.app.R
+import com.ifixpedia.app.core.notification.extractChatIdToOpen
 import com.ifixpedia.app.domain.model.ServiceStatus
 import com.ifixpedia.app.feature.service_order.domain.model.ProfileChangeRequestItem
 import com.ifixpedia.app.feature.service_order.domain.model.ServiceOrder
@@ -326,6 +327,12 @@ fun TechnicianMainScreen(
             notifications = state.notifications,
             onMarkRead = viewModel::markNotificationRead,
             onMarkAllRead = viewModel::markAllNotificationsRead,
+            onOpenNotification = { item ->
+                extractChatIdToOpen(item)?.let { chatId ->
+                    showNotificationsDialog = false
+                    onOpenChat(chatId)
+                }
+            },
             onDismiss = { showNotificationsDialog = false }
         )
     }

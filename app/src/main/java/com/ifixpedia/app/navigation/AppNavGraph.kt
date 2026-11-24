@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -16,6 +17,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
@@ -109,8 +111,32 @@ fun AppNavGraph(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
     startDestination: String = if (BuildConfig.DEBUG && BuildConfig.MAP_TEST_MODE) AppRoutes.CLIENT_GRAPH else AppRoutes.SPLASH,
+    pendingOpenChatId: String? = null,
+    activeChatIdProvider: () -> String? = { null },
+    onConsumePendingOpenChat: () -> Unit = {},
     onBookTechnician: (String) -> Unit = {}
 ) {
+    val currentBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = currentBackStackEntry?.destination?.route
+    LaunchedEffect(pendingOpenChatId, currentRoute) {
+        val chatId = pendingOpenChatId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        val route = currentRoute ?: return@LaunchedEffect
+        val preAuthRoutes = setOf(
+            AppRoutes.SPLASH,
+            AppRoutes.ONBOARDING,
+            AppRoutes.WELCOME,
+            AppRoutes.ROLE_SELECTION,
+            AppRoutes.AUTH_LOGIN,
+            AppRoutes.AUTH_REGISTER,
+            AppRoutes.AUTH_FORGOT_PASSWORD
+        )
+        if (route in preAuthRoutes || route.startsWith("technician/gate")) return@LaunchedEffect
+        onConsumePendingOpenChat()
+        if (activeChatIdProvider() != chatId) {
+            navController.navigateToRoomChat(chatId)
+        }
+    }
+
     NavHost (
         navController = navController,
         startDestination = startDestination,
@@ -299,6 +325,9 @@ fun AppNavGraph(
                     onRefreshOrders = { clientOrdersViewModel.loadClientOrders() },
                     onOpenServiceDetail = { orderId ->
                         navController.navigate(AppRoutes.clientServiceDetail(orderId))
+                    },
+                    onOpenChat = { chatId ->
+                        navController.navigateToRoomChat(chatId)
                     },
                     onMarkNotificationRead = clientOrdersViewModel::markNotificationRead,
                     onMarkAllNotificationsRead = clientOrdersViewModel::markAllNotificationsRead,

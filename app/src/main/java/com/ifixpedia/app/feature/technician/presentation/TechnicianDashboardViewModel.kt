@@ -2,6 +2,7 @@ package com.ifixpedia.app.feature.technician.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ifixpedia.app.core.notification.NotificationRealtimeManager
 import com.ifixpedia.app.data.local.AppLocalDao
 import com.ifixpedia.app.domain.model.ServiceStatus
 import com.ifixpedia.app.feature.auth.domain.repository.AuthRepository
@@ -18,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -74,7 +76,8 @@ data class TechnicianDashboardUiState(
 class TechnicianDashboardViewModel @Inject constructor(
     private val serviceOrderRepository: ServiceOrderRepository,
     private val authRepository: AuthRepository,
-    private val appLocalDao: AppLocalDao
+    private val appLocalDao: AppLocalDao,
+    private val notificationRealtimeManager: NotificationRealtimeManager
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(TechnicianDashboardUiState())
@@ -82,6 +85,13 @@ class TechnicianDashboardViewModel @Inject constructor(
     private val actionLock = AtomicBoolean(false)
 
     init {
+        viewModelScope.launch {
+            notificationRealtimeManager.liveNotifications
+                .filterNotNull()
+                .collect { liveList ->
+                    _state.update { it.copy(notifications = liveList) }
+                }
+        }
         refresh()
     }
 

@@ -2,6 +2,7 @@ package com.ifixpedia.app.feature.service_order.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ifixpedia.app.core.notification.NotificationRealtimeManager
 import com.ifixpedia.app.feature.service_order.data.ServiceOrderRepository
 import com.ifixpedia.app.feature.service_order.domain.model.AppNotificationItem
 import com.ifixpedia.app.feature.service_order.domain.model.ServiceOrder
@@ -10,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -24,11 +26,22 @@ data class ClientOrdersUiState(
 
 @HiltViewModel
 class ClientOrdersViewModel @Inject constructor(
-    private val repository: ServiceOrderRepository
+    private val repository: ServiceOrderRepository,
+    private val notificationRealtimeManager: NotificationRealtimeManager
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ClientOrdersUiState())
     val state: StateFlow<ClientOrdersUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            notificationRealtimeManager.liveNotifications
+                .filterNotNull()
+                .collect { liveList ->
+                    _state.update { it.copy(notifications = liveList) }
+                }
+        }
+    }
 
     fun loadClientOrders() {
         viewModelScope.launch {

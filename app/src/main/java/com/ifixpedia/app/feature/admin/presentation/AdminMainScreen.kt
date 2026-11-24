@@ -89,6 +89,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil3.compose.AsyncImage
+import com.ifixpedia.app.core.notification.extractChatIdToOpen
 import com.ifixpedia.app.domain.model.VerificationStatus
 import com.ifixpedia.app.feature.map.presentation.MapLibreSurface
 import com.ifixpedia.app.feature.map.presentation.MapPoint
@@ -314,6 +315,12 @@ fun AdminMainScreen(
             notifications = state.notifications,
             onMarkRead = viewModel::markNotificationRead,
             onMarkAllRead = viewModel::markAllNotificationsRead,
+            onOpenNotification = { item ->
+                extractChatIdToOpen(item)?.let { chatId ->
+                    showNotificationsDialog = false
+                    onOpenChat(chatId)
+                }
+            },
             onDismiss = { showNotificationsDialog = false }
         )
     }

@@ -81,6 +81,7 @@ import com.ifixpedia.app.R
 import com.ifixpedia.app.domain.model.DeviceCategory
 import com.ifixpedia.app.domain.model.Estimation
 import com.ifixpedia.app.feature.auth.presentation.TermsAndPrivacyDialog
+import com.ifixpedia.app.core.notification.extractChatIdToOpen
 import com.ifixpedia.app.feature.client.estimate.domain.formatDeviceDisplayLabel
 import com.ifixpedia.app.feature.service_order.domain.model.AppNotificationItem
 import com.ifixpedia.app.feature.service_order.domain.model.OrderFilterGroup
@@ -144,6 +145,7 @@ fun ClientHomeScreen(
     isLoadingOrders: Boolean = false,
     onRefreshOrders: () -> Unit = {},
     onOpenServiceDetail: (String) -> Unit = {},
+    onOpenChat: (String) -> Unit = {},
     onMarkNotificationRead: (String) -> Unit = {},
     onMarkAllNotificationsRead: () -> Unit = {}
 ) {
@@ -392,6 +394,12 @@ fun ClientHomeScreen(
             notifications = notifications,
             onMarkRead = onMarkNotificationRead,
             onMarkAllRead = onMarkAllNotificationsRead,
+            onOpenNotification = { item ->
+                extractChatIdToOpen(item)?.let { chatId ->
+                    showNotificationsSheet = false
+                    onOpenChat(chatId)
+                }
+            },
             onDismiss = { showNotificationsSheet = false }
         )
     }

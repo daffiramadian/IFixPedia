@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
+import com.ifixpedia.app.core.notification.NotificationRealtimeManager
 import com.ifixpedia.app.domain.model.ServiceStatus
 import com.ifixpedia.app.feature.chat.domain.models.Message
 import com.ifixpedia.app.feature.chat.domain.repository.ChatRepository
@@ -31,6 +32,7 @@ class ChatViewModel @Inject constructor(
     private val chatRepository: ChatRepository,
     private val serviceOrderRepository: ServiceOrderRepository,
     private val supabase: SupabaseClient,
+    private val notificationRealtimeManager: NotificationRealtimeManager,
     savedStateHandle: SavedStateHandle
 ): ViewModel() {
     private val chatId: String = runCatching {
@@ -58,10 +60,18 @@ class ChatViewModel @Inject constructor(
         if (chatId.isBlank()) {
             _uiState.update { it.copy(errorMessage = "ID ruang chat tidak valid.") }
         } else {
+            notificationRealtimeManager.setActiveChatId(chatId)
             loadRoomInfo()
             observeMessages()
             startMeetingSyncLoop()
         }
+    }
+
+    override fun onCleared() {
+        if (chatId.isNotBlank()) {
+            notificationRealtimeManager.clearActiveChatId(chatId)
+        }
+        super.onCleared()
     }
 
     fun onMessageInputChange(value: String) {
