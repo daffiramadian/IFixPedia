@@ -84,6 +84,8 @@ private data class TechnicianOwnRowDto(
     @SerialName("experience_label") val experienceLabel: String? = null,
     @SerialName("service_hours") val serviceHours: String? = null,
     @SerialName("photo_path") val photoPath: String? = null,
+    val latitude: Double = -7.9525,
+    val longitude: Double = 112.6138,
     @SerialName("verification_status") val verificationStatus: String = "",
     @SerialName("rejection_reason") val rejectionReason: String? = null
 )
@@ -317,6 +319,8 @@ class ServiceOrderRepository @Inject constructor(
                 "experience_label",
                 "service_hours",
                 "photo_path",
+                "latitude",
+                "longitude",
                 "verification_status",
                 "rejection_reason"
             )
@@ -344,6 +348,8 @@ class ServiceOrderRepository @Inject constructor(
             experienceLabel = tech.experienceLabel,
             serviceHours = tech.serviceHours,
             photoPath = tech.photoPath,
+            latitude = tech.latitude,
+            longitude = tech.longitude,
             verificationStatus = tech.verificationStatus,
             rejectionReason = tech.rejectionReason,
             avgRating = rating?.avgRating ?: 0.0,

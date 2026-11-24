@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -77,6 +78,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -85,6 +88,7 @@ import com.ifixpedia.app.domain.model.VerificationStatus
 import com.ifixpedia.app.feature.map.presentation.CameraRequest
 import com.ifixpedia.app.feature.map.presentation.MapLibreSurface
 import com.ifixpedia.app.feature.map.presentation.MapPoint
+import com.ifixpedia.app.feature.map.presentation.reverseGeocodePoint
 import com.ifixpedia.app.feature.map.presentation.requestDeviceLocation
 import com.ifixpedia.app.feature.service_order.domain.model.formatOrderTimestamp
 import com.ifixpedia.app.ui.theme.AppThemeState
@@ -108,6 +112,7 @@ import com.ifixpedia.app.ui.theme.TextDark
 import com.ifixpedia.app.ui.theme.TextMuted
 import com.ifixpedia.app.util.ImageUtils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -727,8 +732,37 @@ private fun Step4WorkshopLocation(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var cameraRequestId by remember { mutableIntStateOf(0) }
-    var zoomLevel by remember { mutableStateOf(15.0) }
     val selectedPoint = MapPoint(state.latitude, state.longitude)
+    var cameraTarget by remember { mutableStateOf(selectedPoint) }
+    var zoomLevel by remember { mutableStateOf(13.8) }
+    var isMapPickerOpen by remember { mutableStateOf(false) }
+    var pendingPickerPoint by remember { mutableStateOf(selectedPoint) }
+    var pickerCameraRequestId by remember { mutableIntStateOf(0) }
+    var pickerCameraTarget by remember { mutableStateOf(selectedPoint) }
+    var pickerZoomLevel by remember { mutableStateOf(13.8) }
+    var pickerResolvedAddress by remember { mutableStateOf<String?>(null) }
+    var previewAddressPoint by remember { mutableStateOf<MapPoint?>(null) }
+
+    fun lookupFormAddress(point: MapPoint) {
+        scope.launch {
+            reverseGeocodePoint(context, point)?.let(onUpdateAddress)
+        }
+    }
+
+    LaunchedEffect(isMapPickerOpen, pendingPickerPoint) {
+        if (!isMapPickerOpen) return@LaunchedEffect
+        delay(600)
+        pickerResolvedAddress = reverseGeocodePoint(context, pendingPickerPoint)
+    }
+
+    LaunchedEffect(previewAddressPoint, isMapPickerOpen) {
+        if (isMapPickerOpen) return@LaunchedEffect
+        val point = previewAddressPoint ?: return@LaunchedEffect
+        delay(600)
+        reverseGeocodePoint(context, point)?.let { address ->
+            onUpdateAddress(address)
+        }
+    }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -737,8 +771,17 @@ private fun Step4WorkshopLocation(
             scope.launch {
                 val loc = requestDeviceLocation(context)
                 if (loc != null) {
-                    onUpdateCoordinates(loc.latitude, loc.longitude)
-                    cameraRequestId++
+                    val point = MapPoint(loc.latitude, loc.longitude)
+                    if (isMapPickerOpen) {
+                        pendingPickerPoint = point
+                        pickerCameraTarget = point
+                        pickerCameraRequestId++
+                    } else {
+                        onUpdateCoordinates(point.latitude, point.longitude)
+                        cameraTarget = point
+                        cameraRequestId++
+                        lookupFormAddress(point)
+                    }
                 } else {
                     onShowSnackbar("Lokasi perangkat belum tersedia. Geser pin peta secara manual.")
                 }
@@ -756,7 +799,7 @@ private fun Step4WorkshopLocation(
         fontSize = 20.sp
     )
     Text(
-        text = "Langkah 4 dari 5 · Geser peta agar pin berada tepat di lokasi bengkel tetap Anda.",
+        text = "Langkah 4 dari 5 · Gunakan lokasi Anda atau pilih titik bengkel di peta.",
         color = TextMuted,
         fontFamily = InterFontFamily,
         fontSize = 12.sp
@@ -771,30 +814,53 @@ private fun Step4WorkshopLocation(
         minLines = 2
     )
 
-    OutlinedButton(
-        onClick = {
-            val fineGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-            val coarseGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-            if (fineGranted || coarseGranted) {
-                scope.launch {
-                    requestDeviceLocation(context)?.let { loc ->
-                        onUpdateCoordinates(loc.latitude, loc.longitude)
-                        cameraRequestId++
-                    } ?: onShowSnackbar("Lokasi perangkat belum tersedia. Geser pin peta manual.")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            onClick = {
+                val fineGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                val coarseGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                if (fineGranted || coarseGranted) {
+                    scope.launch {
+                        requestDeviceLocation(context)?.let { loc ->
+                            val point = MapPoint(loc.latitude, loc.longitude)
+                            onUpdateCoordinates(point.latitude, point.longitude)
+                            cameraTarget = point
+                            cameraRequestId++
+                            lookupFormAddress(point)
+                        } ?: onShowSnackbar("Lokasi perangkat belum tersedia. Geser pin peta manual.")
+                    }
+                } else {
+                    locationPermissionLauncher.launch(
+                        arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+                    )
                 }
-            } else {
-                locationPermissionLauncher.launch(
-                    arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
-                )
-            }
-        },
-        shape = RoundedCornerShape(11.dp),
-        border = BorderStroke(1.dp, BorderColor),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = SurfaceWhite),
-        modifier = Modifier.fillMaxWidth().height(44.dp)
-    ) {
-        Icon(Icons.Outlined.MyLocation, contentDescription = null, tint = BrandNavy, modifier = Modifier.size(17.dp))
-        Text("  Gunakan Lokasi Saya", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            },
+            shape = RoundedCornerShape(11.dp),
+            border = BorderStroke(1.dp, BorderColor),
+            colors = ButtonDefaults.outlinedButtonColors(containerColor = SurfaceWhite),
+            modifier = Modifier.weight(1f).height(46.dp)
+        ) {
+            Icon(Icons.Outlined.MyLocation, contentDescription = null, tint = BrandNavy, modifier = Modifier.size(16.dp))
+            Text("  Lokasi saya", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 1)
+        }
+        OutlinedButton(
+            onClick = {
+                previewAddressPoint = null
+                pickerResolvedAddress = null
+                pendingPickerPoint = selectedPoint
+                pickerCameraTarget = selectedPoint
+                pickerZoomLevel = zoomLevel
+                pickerCameraRequestId = 1
+                isMapPickerOpen = true
+            },
+            shape = RoundedCornerShape(11.dp),
+            border = BorderStroke(1.dp, PrimaryOrange),
+            colors = ButtonDefaults.outlinedButtonColors(containerColor = SurfaceWhite),
+            modifier = Modifier.weight(1f).height(46.dp)
+        ) {
+            Icon(Icons.Outlined.Place, contentDescription = null, tint = PrimaryOrange, modifier = Modifier.size(16.dp))
+            Text("  Pilih di peta", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 1)
+        }
     }
 
     Box(
@@ -805,48 +871,37 @@ private fun Step4WorkshopLocation(
             .background(Color(0xFFEAF0EB))
             .border(1.dp, BorderColor, RoundedCornerShape(16.dp))
     ) {
-        MapLibreSurface(
-            modifier = Modifier.fillMaxSize(),
-            initialCenter = selectedPoint,
-            technicians = emptyList(),
-            selectedTechnicianId = null,
-            clientLocation = null,
-            route = emptyList(),
-            cameraRequest = if (cameraRequestId > 0) CameraRequest(cameraRequestId, selectedPoint, zoomLevel) else null,
-            selectableCenter = true,
-            onCenterSettled = { settled -> onUpdateCoordinates(settled.latitude, settled.longitude) }
-        )
-
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(10.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(SurfaceWhite)
-                .border(1.dp, BorderColor, RoundedCornerShape(9.dp))
-        ) {
-            Text(
-                "+",
-                color = TextDark,
-                fontSize = 20.sp,
-                modifier = Modifier
-                    .clickable {
-                        zoomLevel = (zoomLevel + 1.0).coerceAtMost(19.0)
-                        cameraRequestId++
-                    }
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
+        if (!isMapPickerOpen) {
+            MapLibreSurface(
+                modifier = Modifier.fillMaxSize(),
+                initialCenter = selectedPoint,
+                technicians = emptyList(),
+                selectedTechnicianId = null,
+                clientLocation = null,
+                route = emptyList(),
+                cameraRequest = if (cameraRequestId > 0) CameraRequest(cameraRequestId, cameraTarget, zoomLevel) else null,
+                selectableCenter = true,
+                prioritizeTouchGestures = true,
+                onCenterSettled = { settled ->
+                    val moved = kotlin.math.abs(settled.latitude - selectedPoint.latitude) > 0.00003 ||
+                        kotlin.math.abs(settled.longitude - selectedPoint.longitude) > 0.00003
+                    onUpdateCoordinates(settled.latitude, settled.longitude)
+                    if (moved) previewAddressPoint = settled
+                }
             )
-            HorizontalDivider(color = BorderColor)
-            Text(
-                "−",
-                color = TextDark,
-                fontSize = 20.sp,
-                modifier = Modifier
-                    .clickable {
-                        zoomLevel = (zoomLevel - 1.0).coerceAtLeast(4.0)
-                        cameraRequestId++
-                    }
-                    .padding(horizontal = 13.dp, vertical = 4.dp)
+
+            TechnicianMapZoomControls(
+                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+                onZoomIn = {
+                    cameraTarget = selectedPoint
+                    zoomLevel = (zoomLevel + 1.0).coerceAtMost(19.0)
+                    cameraRequestId++
+                },
+                onZoomOut = {
+                    cameraTarget = selectedPoint
+                    zoomLevel = (zoomLevel - 1.0).coerceAtLeast(4.0)
+                    cameraRequestId++
+                }
             )
         }
     }
@@ -866,6 +921,189 @@ private fun Step4WorkshopLocation(
             fontFamily = InterFontFamily,
             fontSize = 11.sp
         )
+    }
+
+    if (isMapPickerOpen) {
+        Dialog(
+            onDismissRequest = { isMapPickerOpen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(modifier = Modifier.fillMaxSize().background(BackgroundLight)) {
+                MapLibreSurface(
+                    modifier = Modifier.fillMaxSize(),
+                    initialCenter = pendingPickerPoint,
+                    technicians = emptyList(),
+                    selectedTechnicianId = null,
+                    clientLocation = null,
+                    route = emptyList(),
+                    cameraRequest = if (pickerCameraRequestId > 0) {
+                        CameraRequest(pickerCameraRequestId, pickerCameraTarget, pickerZoomLevel)
+                    } else null,
+                    selectableCenter = true,
+                    prioritizeTouchGestures = true,
+                    onCenterSettled = {
+                        pendingPickerPoint = it
+                        pickerResolvedAddress = null
+                    }
+                )
+
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(shape = RoundedCornerShape(50), color = SurfaceWhite, shadowElevation = 5.dp) {
+                        IconButton(onClick = { isMapPickerOpen = false }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = BrandNavy)
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(18.dp),
+                        color = SurfaceWhite,
+                        shadowElevation = 5.dp,
+                        border = BorderStroke(1.dp, BorderColor)
+                    ) {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            Text("Lokasi bengkel", color = TextMuted, fontFamily = InterFontFamily, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                pickerResolvedAddress ?: String.format(Locale.US, "%.5f, %.5f", pendingPickerPoint.latitude, pendingPickerPoint.longitude),
+                                color = TextDark,
+                                fontFamily = InterFontFamily,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Surface(shape = RoundedCornerShape(50), color = SurfaceWhite, shadowElevation = 5.dp) {
+                        IconButton(
+                            onClick = {
+                                val fineGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                val coarseGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                if (fineGranted || coarseGranted) {
+                                    scope.launch {
+                                        requestDeviceLocation(context)?.let { location ->
+                                            val point = MapPoint(location.latitude, location.longitude)
+                                            pendingPickerPoint = point
+                                            pickerCameraTarget = point
+                                            pickerCameraRequestId++
+                                            pickerResolvedAddress = null
+                                        } ?: onShowSnackbar("Lokasi perangkat belum tersedia.")
+                                    }
+                                } else {
+                                    locationPermissionLauncher.launch(
+                                        arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+                                    )
+                                }
+                            },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(Icons.Outlined.MyLocation, contentDescription = "Pusatkan ke lokasi saya", tint = BrandNavy)
+                        }
+                    }
+                }
+
+                TechnicianMapZoomControls(
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 190.dp),
+                    onZoomIn = {
+                        pickerCameraTarget = pendingPickerPoint
+                        pickerZoomLevel = (pickerZoomLevel + 1.0).coerceAtMost(19.0)
+                        pickerCameraRequestId++
+                    },
+                    onZoomOut = {
+                        pickerCameraTarget = pendingPickerPoint
+                        pickerZoomLevel = (pickerZoomLevel - 1.0).coerceAtLeast(4.0)
+                        pickerCameraRequestId++
+                    }
+                )
+
+                Surface(
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                    shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                    color = SurfaceWhite,
+                    shadowElevation = 12.dp,
+                    border = BorderStroke(1.dp, BorderColor)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .width(38.dp)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(BorderColor)
+                        )
+                        Text("Lokasi bengkel terpilih", color = BrandNavy, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        pickerResolvedAddress?.let { address ->
+                            Text(address, color = TextDark, fontFamily = InterFontFamily, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(
+                            "Koordinat ${String.format(Locale.US, "%.5f, %.5f", pendingPickerPoint.latitude, pendingPickerPoint.longitude)}",
+                            color = TextMuted,
+                            fontFamily = InterFontFamily,
+                            fontSize = 12.sp
+                        )
+                        Button(
+                            onClick = {
+                                val confirmedPoint = pendingPickerPoint
+                                val confirmedAddress = pickerResolvedAddress
+                                cameraTarget = confirmedPoint
+                                zoomLevel = pickerZoomLevel
+                                cameraRequestId++
+                                onUpdateCoordinates(confirmedPoint.latitude, confirmedPoint.longitude)
+                                isMapPickerOpen = false
+                                if (confirmedAddress != null) {
+                                    onUpdateAddress(confirmedAddress)
+                                } else {
+                                    lookupFormAddress(confirmedPoint)
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange),
+                            modifier = Modifier.fillMaxWidth().height(50.dp)
+                        ) {
+                            Text("Gunakan titik bengkel", color = Color.White, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TechnicianMapZoomControls(
+    modifier: Modifier = Modifier,
+    onZoomIn: () -> Unit,
+    onZoomOut: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .width(44.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(SurfaceWhite)
+            .border(1.dp, BorderColor, RoundedCornerShape(10.dp)),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        IconButton(onClick = onZoomIn, modifier = Modifier.size(44.dp)) {
+            Text("+", color = TextDark, fontFamily = InterFontFamily, fontSize = 22.sp)
+        }
+        HorizontalDivider(color = BorderColor)
+        IconButton(onClick = onZoomOut, modifier = Modifier.size(44.dp)) {
+            Text("−", color = TextDark, fontFamily = InterFontFamily, fontSize = 22.sp)
+        }
     }
 }
 

@@ -561,7 +561,7 @@ fun RegisterScreen(
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var confirmVisible by remember { mutableStateOf(false) }
-    var agreedToTerms by remember { mutableStateOf(true) }
+    var agreedToTerms by remember { mutableStateOf(false) }
     var showTermsDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.registered, state.user) {
@@ -734,7 +734,9 @@ fun RegisterScreen(
             ) {
                 Checkbox(
                     checked = agreedToTerms,
-                    onCheckedChange = { agreedToTerms = it },
+                    onCheckedChange = { checked ->
+                        if (checked) showTermsDialog = true else agreedToTerms = false
+                    },
                     colors = CheckboxDefaults.colors(
                         checkedColor = PrimaryOrange,
                         uncheckedColor = BorderColor,
@@ -801,8 +803,12 @@ fun RegisterScreen(
                         role = initialRole
                     )
                 },
-                enabled = !state.isLoading,
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange),
+                enabled = !state.isLoading && agreedToTerms,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PrimaryOrange,
+                    disabledContainerColor = PrimaryOrange.copy(alpha = 0.4f),
+                    disabledContentColor = Color.White
+                ),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -913,6 +919,18 @@ fun TermsAndPrivacyDialog(
     onDismiss: () -> Unit,
     onAgree: (() -> Unit)? = null
 ) {
+    val requireScrollToBottom = onAgree != null
+    val scrollState = rememberScrollState()
+    var hasReachedBottom by remember { mutableStateOf(false) }
+
+    LaunchedEffect(scrollState.value, scrollState.maxValue) {
+        if (scrollState.maxValue != Int.MAX_VALUE && scrollState.value >= (scrollState.maxValue - 16).coerceAtLeast(0)) {
+            hasReachedBottom = true
+        }
+    }
+
+    val canAgree = !requireScrollToBottom || hasReachedBottom
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SurfaceWhite,
@@ -927,37 +945,62 @@ fun TermsAndPrivacyDialog(
             )
         },
         text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(340.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TermsSectionItem(
-                    title = "1. Peran Platform",
-                    body = "IFixPedia adalah platform penghubung antara klien (pemilik perangkat) dan mitra teknisi independen, bukan penyedia jasa perbaikan langsung."
-                )
-                TermsSectionItem(
-                    title = "2. Estimasi Biaya Berbasis AI",
-                    body = "Hasil estimasi dari AI bersifat perkiraan awal berdasarkan gejala kerusakan dan referensi pasar, bukan harga final. Harga akhir disepakati bersama teknisi setelah pemeriksaan fisik perangkat."
-                )
-                TermsSectionItem(
-                    title = "3. Akun & Keamanan Pengguna",
-                    body = "Pengguna wajib memberikan informasi yang akurat dan menjaga kerahasiaan kredensial akun."
-                )
-                TermsSectionItem(
-                    title = "4. Privasi & Penggunaan Data Kontak/Foto",
-                    body = "Nama, nomor telepon, dan foto kondisi perangkat yang diunggah hanya digunakan untuk analisis estimasi awal serta koordinasi servis setelah pemesanan diterima."
-                )
-                TermsSectionItem(
-                    title = "5. Transaksi & Garansi Layanan",
-                    body = "Kesepakatan biaya servis, waktu pengerjaan, dan garansi perbaikan dilakukan secara transparan antara klien dan mitra teknisi."
-                )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(340.dp)
+                        .verticalScroll(scrollState),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TermsSectionItem(
+                        title = "1. Peran Platform",
+                        body = "IFixPedia adalah platform penghubung antara klien (pemilik perangkat) dan mitra teknisi independen, bukan penyedia jasa perbaikan langsung."
+                    )
+                    TermsSectionItem(
+                        title = "2. Estimasi Biaya Berbasis AI",
+                        body = "Hasil estimasi dari AI bersifat perkiraan awal berdasarkan gejala kerusakan dan referensi pasar, bukan harga final. Harga akhir disepakati bersama teknisi setelah pemeriksaan fisik perangkat."
+                    )
+                    TermsSectionItem(
+                        title = "3. Akun & Keamanan Pengguna",
+                        body = "Pengguna wajib memberikan informasi yang akurat dan menjaga kerahasiaan kredensial akun."
+                    )
+                    TermsSectionItem(
+                        title = "4. Privasi & Penggunaan Data Kontak/Foto",
+                        body = "Nama, nomor telepon, dan foto kondisi perangkat yang diunggah hanya digunakan untuk analisis estimasi awal serta koordinasi servis setelah pemesanan diterima."
+                    )
+                    TermsSectionItem(
+                        title = "5. Transaksi & Garansi Layanan",
+                        body = "Kesepakatan biaya servis, waktu pengerjaan, dan garansi perbaikan dilakukan secara transparan antara klien dan mitra teknisi."
+                    )
+                }
+                if (requireScrollToBottom && !hasReachedBottom) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Gulir sampai akhir untuk menyetujui syarat & ketentuan.",
+                        color = TextMuted,
+                        fontFamily = InterFontFamily,
+                        fontSize = 11.sp
+                    )
+                }
             }
+        },
+        dismissButton = if (requireScrollToBottom) {
+            {
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = "Tutup",
+                        color = TextMuted,
+                        fontFamily = InterFontFamily
+                    )
+                }
+            }
+        } else {
+            null
         },
         confirmButton = {
             TextButton(
+                enabled = canAgree,
                 onClick = {
                     onAgree?.invoke()
                     onDismiss()
@@ -965,7 +1008,7 @@ fun TermsAndPrivacyDialog(
             ) {
                 Text(
                     text = "Saya Mengerti & Setuju",
-                    color = PrimaryOrange,
+                    color = if (canAgree) PrimaryOrange else TextMuted.copy(alpha = 0.5f),
                     fontFamily = InterFontFamily,
                     fontWeight = FontWeight.SemiBold
                 )

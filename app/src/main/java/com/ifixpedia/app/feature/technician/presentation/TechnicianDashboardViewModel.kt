@@ -211,6 +211,8 @@ class TechnicianDashboardViewModel @Inject constructor(
         address: String,
         experienceLabel: String,
         serviceHours: String,
+        latitude: Double,
+        longitude: Double,
         onSubmitted: () -> Unit = {}
     ) {
         val currentProfile = _state.value.profile ?: return
@@ -221,7 +223,9 @@ class TechnicianDashboardViewModel @Inject constructor(
             specialization = specialization,
             address = address,
             experienceLabel = experienceLabel,
-            serviceHours = serviceHours
+            serviceHours = serviceHours,
+            latitude = latitude,
+            longitude = longitude
         )
         val validationError = validateProfileChangeDiff(
             diff = diff,
@@ -230,7 +234,9 @@ class TechnicianDashboardViewModel @Inject constructor(
             specialization = specialization,
             address = address,
             experienceLabel = experienceLabel,
-            serviceHours = serviceHours
+            serviceHours = serviceHours,
+            latitude = latitude,
+            longitude = longitude
         )
         if (validationError != null) {
             _state.update { it.copy(error = validationError) }

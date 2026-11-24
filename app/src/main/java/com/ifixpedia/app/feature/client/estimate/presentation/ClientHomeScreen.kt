@@ -1553,7 +1553,7 @@ private fun ProfileTabContent(
                             fontSize = 14.sp
                         )
                         Text(
-                            text = if (isDarkMode) "Aktif · Disimpan lokal (Room)" else "Nonaktif · Mode terang",
+                            text = if (isDarkMode) "Aktif · Mode gelap" else "Nonaktif · Mode terang",
                             color = TextMuted,
                             fontFamily = InterFontFamily,
                             fontSize = 11.sp
