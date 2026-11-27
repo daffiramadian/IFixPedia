@@ -28,9 +28,30 @@ internal fun ratingLabel(profile: TechnicianProfile) =
     stringResource(R.string.tech_rating, decimal(profile.avgRating), profile.reviewCount)
 
 @Composable
-internal fun Identity(profile: TechnicianProfile, name: String?, limitWorkshopName: Boolean = false, subtitle: @Composable () -> Unit) {
+internal fun Identity(
+    profile: TechnicianProfile,
+    name: String?,
+    limitWorkshopName: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    subtitle: @Composable () -> Unit
+) {
     val label = name ?: profile.shopName
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    val rowModifier = Modifier
+        .fillMaxWidth()
+        .then(
+            if (onClick != null) {
+                Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onClick)
+            } else {
+                Modifier
+            }
+        )
+    Row(
+        modifier = rowModifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Box(Modifier.size(52.dp).clip(CircleShape).background(PrimaryOrangeLight), contentAlignment = Alignment.Center) {
             val initial: @Composable () -> Unit = { Text(label.take(1), color = PrimaryOrangeDark) }
             val path = profile.photoPath
@@ -58,7 +79,9 @@ internal fun Identity(profile: TechnicianProfile, name: String?, limitWorkshopNa
             }
             subtitle()
         }
-        Icon(painterResource(R.drawable.section02_chevron_down), null, Modifier.size(20.dp).rotate(-90f), tint = SuccessGreen)
+        if (onClick != null) {
+            Icon(painterResource(R.drawable.section02_chevron_down), null, Modifier.size(20.dp).rotate(-90f), tint = SuccessGreen)
+        }
     }
 }
 
@@ -73,7 +96,7 @@ fun TechnicianInfoCard(
 ) {
     Panel {
         Spacer(Modifier.size(36.dp, 4.dp).background(BorderColor, CircleShape))
-        Identity(profile, personalName) {
+        Identity(profile, personalName, onClick = onViewProfileClick) {
             val labels = listOfNotNull(profile.specialization.takeIf { it.isNotBlank() },
                 distanceKm?.let { stringResource(R.string.tech_km, decimal(it)) })
             if (labels.isNotEmpty()) Caption(labels.joinToString(" · "))

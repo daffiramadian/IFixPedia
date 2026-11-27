@@ -11,7 +11,9 @@ data class MapTechnician(
     val latitude: Double,
     val longitude: Double,
     val categories: Set<String>,
-    val photoPath: String?
+    val photoPath: String?,
+    val avgRating: Double? = null,
+    val reviewCount: Int = 0
 ) {
     fun supports(category: String): Boolean =
         categories.isEmpty() || category in categories

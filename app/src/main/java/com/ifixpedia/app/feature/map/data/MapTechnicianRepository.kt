@@ -35,6 +35,18 @@ private data class MapProfileLookupRow(
 )
 
 @Serializable
+internal data class MapTechnicianRatingRow(
+    val id: String,
+    @SerialName("avg_rating") val avgRating: Double = 0.0,
+    @SerialName("review_count") val reviewCount: Long = 0L
+)
+
+internal data class MapTechnicianRatingSummary(
+    val avgRating: Double,
+    val reviewCount: Int
+)
+
+@Serializable
 private data class MapProfileRole(val role: String? = null)
 
 @Serializable
@@ -97,10 +109,10 @@ internal fun isEstimationForeignKeyError(error: Throwable): Boolean {
         message.contains("foreign key", ignoreCase = true)
 }
 
-internal suspend fun loadProfileNamesBestEffort(
+internal suspend fun <T> loadByIdsBestEffort(
     ids: List<String>,
-    loader: suspend (List<String>) -> Map<String, String>
-): Map<String, String> {
+    loader: suspend (List<String>) -> Map<String, T>
+): Map<String, T> {
     val distinctIds = ids.distinct().filter(String::isNotBlank)
     if (distinctIds.isEmpty()) return emptyMap()
     return runCatching { loader(distinctIds) }
@@ -108,9 +120,20 @@ internal suspend fun loadProfileNamesBestEffort(
         .getOrDefault(emptyMap())
 }
 
+internal suspend fun loadProfileNamesBestEffort(
+    ids: List<String>,
+    loader: suspend (List<String>) -> Map<String, String>
+): Map<String, String> = loadByIdsBestEffort(ids, loader)
+
+internal suspend fun loadRatingsBestEffort(
+    ids: List<String>,
+    loader: suspend (List<String>) -> Map<String, MapTechnicianRatingSummary>
+): Map<String, MapTechnicianRatingSummary> = loadByIdsBestEffort(ids, loader)
+
 internal fun mapActiveTechnicianRows(
     rows: List<MapTechnicianRow>,
-    profileNamesById: Map<String, String>
+    profileNamesById: Map<String, String>,
+    ratingsById: Map<String, MapTechnicianRatingSummary> = emptyMap()
 ): List<MapTechnician> {
     return rows.mapNotNull { row ->
         if (!row.verificationStatus.equals("active", ignoreCase = true)) return@mapNotNull null
@@ -123,6 +146,8 @@ internal fun mapActiveTechnicianRows(
         val shopName = row.shopName.orEmpty().trim()
         val profileName = profileNamesById[row.id].orEmpty().trim()
         val specialization = row.specialization.orEmpty().trim()
+        val rating = ratingsById[row.id]
+        val reviewCount = rating?.reviewCount?.coerceAtLeast(0) ?: 0
         MapTechnician(
             id = row.id,
             name = profileName.ifBlank { shopName.ifBlank { "Teknisi iFixPedia" } },
@@ -132,7 +157,9 @@ internal fun mapActiveTechnicianRows(
             latitude = latitude,
             longitude = longitude,
             categories = MapTechnician.categoriesFor(specialization),
-            photoPath = row.photoPath?.takeIf(String::isNotBlank)
+            photoPath = row.photoPath?.takeIf(String::isNotBlank),
+            avgRating = rating?.takeIf { reviewCount > 0 }?.avgRating,
+            reviewCount = reviewCount
         )
     }
 }
@@ -165,7 +192,8 @@ class MapTechnicianRepository @Inject constructor(
             filter { eq("verification_status", "active") }
         }.decodeList<MapTechnicianRow>()
 
-        val profileNames = loadProfileNamesBestEffort(rows.map { it.id }) { ids ->
+        val techIds = rows.map { it.id }
+        val profileNames = loadProfileNamesBestEffort(techIds) { ids ->
             supabase.from("profiles").select(
                 columns = Columns.list("id", "full_name")
             ) {
@@ -174,7 +202,21 @@ class MapTechnicianRepository @Inject constructor(
                 .associate { it.id to it.fullName.orEmpty().trim() }
         }
 
-        return mapActiveTechnicianRows(rows, profileNames)
+        val ratings = loadRatingsBestEffort(techIds) { ids ->
+            supabase.from("technician_public_view").select(
+                columns = Columns.list("id", "avg_rating", "review_count")
+            ) {
+                filter { isIn("id", ids) }
+            }.decodeList<MapTechnicianRatingRow>()
+                .associate { row ->
+                    row.id to MapTechnicianRatingSummary(
+                        avgRating = row.avgRating,
+                        reviewCount = row.reviewCount.toInt()
+                    )
+                }
+        }
+
+        return mapActiveTechnicianRows(rows, profileNames, ratings)
     }
 
     suspend fun updateShopLocation(

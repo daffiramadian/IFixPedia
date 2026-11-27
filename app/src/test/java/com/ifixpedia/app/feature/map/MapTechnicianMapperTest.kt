@@ -1,11 +1,14 @@
 package com.ifixpedia.app.feature.map
 
 import com.ifixpedia.app.domain.model.DeviceCategory
+import com.ifixpedia.app.feature.map.data.MapTechnicianRatingSummary
 import com.ifixpedia.app.feature.map.data.MapTechnicianRow
 import com.ifixpedia.app.feature.map.data.loadProfileNamesBestEffort
+import com.ifixpedia.app.feature.map.data.loadRatingsBestEffort
 import com.ifixpedia.app.feature.map.data.mapActiveTechnicianRows
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -85,5 +88,42 @@ class MapTechnicianMapperTest {
         assertEquals(1, result.size)
         assertEquals("t-active", result[0].id)
         assertEquals("Budi Repair", result[0].name)
+    }
+
+    @Test
+    fun `mapActiveTechnicianRows maps rating summary when reviews exist and omits avgRating when count is zero`() {
+        val rows = listOf(
+            sampleRow(id = "t-rated", shopName = "Hassan Repair"),
+            sampleRow(id = "t-zero", shopName = "Zero Review"),
+            sampleRow(id = "t-missing", shopName = "No Summary")
+        )
+        val ratings = mapOf(
+            "t-rated" to MapTechnicianRatingSummary(avgRating = 5.0, reviewCount = 1),
+            "t-zero" to MapTechnicianRatingSummary(avgRating = 4.0, reviewCount = 0)
+        )
+
+        val result = mapActiveTechnicianRows(rows, emptyMap(), ratings)
+
+        assertEquals(3, result.size)
+        assertEquals(5.0, result[0].avgRating ?: 0.0, 0.001)
+        assertEquals(1, result[0].reviewCount)
+        assertNull(result[1].avgRating)
+        assertEquals(0, result[1].reviewCount)
+        assertNull(result[2].avgRating)
+        assertEquals(0, result[2].reviewCount)
+    }
+
+    @Test
+    fun `rating lookup exception does not drop technicians from map list`() = runTest {
+        val rows = listOf(sampleRow(id = "tech-1", shopName = "Hassan Repair"))
+        val ratings = loadRatingsBestEffort(rows.map { it.id }) {
+            throw IllegalStateException("View unavailable")
+        }
+        val result = mapActiveTechnicianRows(rows, emptyMap(), ratings)
+
+        assertTrue(ratings.isEmpty())
+        assertEquals(1, result.size)
+        assertNull(result[0].avgRating)
+        assertEquals(0, result[0].reviewCount)
     }
 }
