@@ -128,6 +128,8 @@ Kelompok 3 — Praktikum Pengembangan Aplikasi Perangkat Bergerak, TIF-B, Fakult
 - **Muhammad Roofiif Ghozi** 
 - **Claresta Rahma El Riyanto**
 
-## Atribusi
+## Lisensi Pihak Ketiga
 
-Peta menggunakan MapLibre Native Android, style Liberty dari OpenFreeMap, dan data geografis OpenStreetMap/OpenMapTiles. Pratinjau rute menggunakan layanan OSRM.
+Peta MapLibre Native Android dan OpenFreeMap, dengan data © OpenStreetMap contributors (ODbL).
+Pratinjau rute menggunakan OSRM pada server FOSSGIS.
+Font Inter © The Inter Project Authors, berlisensi SIL OFL 1.1.
