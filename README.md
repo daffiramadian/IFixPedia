@@ -2,7 +2,6 @@
 
 iFixPedia adalah aplikasi Android yang mempertemukan klien yang membutuhkan servis laptop atau HP dengan teknisi servis. Aplikasi membantu alur servis dari penyampaian keluhan dan estimasi biaya awal, pencarian teknisi, hingga negosiasi dan pemantauan pengerjaan.
 
-> Proyek akhir Praktikum Pengembangan Aplikasi Perangkat Bergerak (PAPB), Kelompok 3, TIF-B.
 
 ## Fitur
 
@@ -124,10 +123,10 @@ Pada implementasi saat ini, aplikasi membaca `GEMINI_API_KEY` dan `GROQ_API_KEY`
 
 Kelompok 3 — Praktikum Pengembangan Aplikasi Perangkat Bergerak, TIF-B, Fakultas Ilmu Komputer, Universitas Brawijaya (2026).
 
-- **Daffi Ramadian** — estimasi biaya servis berbasis LLM.
-- **Hassan Nashrallah** — informasi dan reputasi teknisi.
-- **Muhammad Roofiif Ghozi** — pencarian teknisi berbasis lokasi.
-- **Claresta Rahma El Riyanto** — negosiasi dan kesepakatan harga.
+- **Daffi Ramadian** 
+- **Hassan Nashrallah** 
+- **Muhammad Roofiif Ghozi** 
+- **Claresta Rahma El Riyanto**
 
 ## Atribusi
 
